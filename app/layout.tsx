@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { DM_Sans, DM_Mono } from 'next/font/google'
+import { UserProvider } from '@/components/providers/UserProvider'
 import './globals.css'
 
 const dmSans = DM_Sans({
@@ -16,18 +17,17 @@ const dmMono = DM_Mono({
 
 export const metadata: Metadata = {
   title: 'PortalKit — Client Portal for Freelancers',
-  description:
-    'Manage clients, projects, invoices, and files in one beautiful dark portal.',
+  description: 'Manage clients, projects, invoices, and files in one beautiful dark portal.',
 }
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${dmSans.variable} ${dmMono.variable}`}>
-      <body>{children}</body>
+      <body>
+        <UserProvider>
+          {children}
+        </UserProvider>
+      </body>
     </html>
   )
 }
