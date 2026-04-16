@@ -45,7 +45,7 @@ export default function LoginPage() {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 16, fontWeight: 700, color: '#000',
         }}>P</div>
-        <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--text)' }}>PortalKit</span>
+        <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--text)' }}>bytlink</span>
       </div>
 
       <div style={{
@@ -56,7 +56,7 @@ export default function LoginPage() {
           Welcome back
         </h1>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 28 }}>
-          Sign in to your PortalKit account
+          Sign in to your bytlink account
         </p>
 
         {magicSent ? (

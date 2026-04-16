@@ -1,12 +1,65 @@
+'use client'
+
 import { type Plan, PLAN_LIMITS } from '@/types'
 
+// ─── Limit-gate variant (used in Clients & Projects pages) ───────────────────
+// Pass `allowed`, `message`, `upgradeCta` to show an inline tooltip/blocker
+// when the user has hit their plan limit.
+
 interface PlanGateProps {
+  /** Whether the action is allowed (i.e. limit not yet hit) */
+  allowed: boolean
+  /** Message shown when not allowed */
+  message: string
+  /** CTA text shown when not allowed */
+  upgradeCta: string
+  children: React.ReactNode
+}
+
+export function PlanGate({ allowed, message, upgradeCta, children }: PlanGateProps) {
+  if (allowed) return <>{children}</>
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
+      {/* Disabled slot — render children but visually disabled */}
+      <div style={{ pointerEvents: 'none', opacity: 0.4 }}>{children}</div>
+      <div
+        style={{
+          background: 'var(--amber-dim)',
+          border: '1px solid var(--amber)',
+          borderRadius: 'var(--r)',
+          padding: '9px 14px',
+          fontSize: 12.5,
+          color: 'var(--amber)',
+          maxWidth: 320,
+          textAlign: 'right',
+        }}
+      >
+        <div style={{ marginBottom: 4 }}>{message}</div>
+        <a
+          href="/settings"
+          style={{
+            color: 'var(--cyan)',
+            fontSize: 12,
+            textDecoration: 'none',
+            fontWeight: 500,
+          }}
+        >
+          {upgradeCta}
+        </a>
+      </div>
+    </div>
+  )
+}
+
+// ─── Plan-rank variant (for feature gating by plan tier) ─────────────────────
+
+interface PlanFeatureGateProps {
   /** Current user plan */
   plan: Plan
-  /** Which plan is required to access this feature */
+  /** Minimum plan required */
   required: Plan
   children: React.ReactNode
-  /** Custom fallback — defaults to upgrade prompt */
   fallback?: React.ReactNode
 }
 
@@ -16,11 +69,9 @@ function planRank(plan: Plan): number {
   return PLAN_ORDER.indexOf(plan)
 }
 
-export function PlanGate({ plan, required, children, fallback }: PlanGateProps) {
+export function PlanFeatureGate({ plan, required, children, fallback }: PlanFeatureGateProps) {
   const hasAccess = planRank(plan) >= planRank(required)
-
   if (hasAccess) return <>{children}</>
-
   if (fallback) return <>{fallback}</>
 
   return (

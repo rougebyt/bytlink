@@ -16,7 +16,7 @@ const dmMono = DM_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'PortalKit — Client Portal for Freelancers',
+  title: 'bytlink — Client Portal for Freelancers',
   description: 'Manage clients, projects, invoices, and files in one beautiful dark portal.',
 }
 

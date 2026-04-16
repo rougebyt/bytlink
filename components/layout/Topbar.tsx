@@ -19,7 +19,7 @@ function getTitle(pathname: string): string {
   for (const key of Object.keys(PAGE_META)) {
     if (pathname.startsWith(key + '/')) return PAGE_META[key]
   }
-  return 'PortalKit'
+  return 'bytlink'
 }
 
 export function Topbar() {

@@ -63,7 +63,7 @@ export function Sidebar() {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 14, fontWeight: 700, color: '#000',
         }}>P</div>
-        <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)' }}>PortalKit</span>
+        <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)' }}>bytlink</span>
       </div>
 
       <NavSection label="Main" />

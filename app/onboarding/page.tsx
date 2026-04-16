@@ -66,7 +66,7 @@ export default function OnboardingPage() {
             fontSize: 24, fontWeight: 700, color: '#000', margin: '0 auto 16px',
           }}>P</div>
           <h1 style={{ fontSize: 22, fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>
-            Welcome to PortalKit
+            Welcome to bytlink
           </h1>
           <p style={{ fontSize: 14, color: 'var(--muted)' }}>
             One quick thing before you start — where are you based?
