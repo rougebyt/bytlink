@@ -166,7 +166,7 @@ function MetaItem({ icon, value, href }: { icon: string; value: string; href?: s
       <span>{icon}</span> {value}
     </span>
   )
-  if (href) return <a href={href} style={{ textDecoration: 'none' }}>{content}</a>
+  if (href) return <Link href={href} style={{ textDecoration: 'none' }}>{content}</Link>
   return content
 }
 

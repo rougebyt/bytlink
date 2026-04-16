@@ -1,6 +1,7 @@
 'use client'
 
 import { type Plan, PLAN_LIMITS } from '@/types'
+import Link from 'next/link'
 
 // ─── Limit-gate variant (used in Clients & Projects pages) ───────────────────
 // Pass `allowed`, `message`, `upgradeCta` to show an inline tooltip/blocker
@@ -36,7 +37,7 @@ export function PlanGate({ allowed, message, upgradeCta, children }: PlanGatePro
         }}
       >
         <div style={{ marginBottom: 4 }}>{message}</div>
-        <a
+        <Link
           href="/settings"
           style={{
             color: 'var(--cyan)',
@@ -46,7 +47,7 @@ export function PlanGate({ allowed, message, upgradeCta, children }: PlanGatePro
           }}
         >
           {upgradeCta}
-        </a>
+        </Link>
       </div>
     </div>
   )
@@ -95,7 +96,7 @@ export function PlanFeatureGate({ plan, required, children, fallback }: PlanFeat
           Upgrade to unlock this feature.
         </div>
       </div>
-      <a
+      <Link
         href="/settings"
         style={{
           background: 'var(--cyan)',
@@ -109,7 +110,7 @@ export function PlanFeatureGate({ plan, required, children, fallback }: PlanFeat
         }}
       >
         Upgrade →
-      </a>
+      </Link>
     </div>
   )
 }

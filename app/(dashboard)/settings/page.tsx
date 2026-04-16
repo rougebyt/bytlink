@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { SettingsForm } from '@/components/settings/SettingsForm'
 import { formatDate } from '@/lib/utils'
+import Link from 'next/link'
 
 const PLAN_CONFIG = {
   free:   { label: 'Free',   color: 'var(--muted)',  desc: '2 clients · 5 projects · 500MB storage' },
@@ -48,23 +49,23 @@ export default async function SettingsPage() {
           <div style={{ fontSize: 13, color: 'var(--muted)' }}>{planCfg.desc}</div>
         </div>
         {plan === 'free' && (
-          <a href="#" style={{
+          <Link href="#" style={{
             background: 'var(--cyan)', color: '#000', textDecoration: 'none',
             padding: '8px 18px', borderRadius: 'var(--r)',
             fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
           }}>
             Upgrade →
-          </a>
+          </Link>
         )}
         {plan !== 'free' && (
-          <a href="#" style={{
+          <Link href="#" style={{
             background: 'transparent', color: 'var(--muted)',
             border: '1px solid var(--border2)', textDecoration: 'none',
             padding: '8px 16px', borderRadius: 'var(--r)',
             fontSize: 13, whiteSpace: 'nowrap',
           }}>
             Manage billing
-          </a>
+          </Link>
         )}
       </div>
 
