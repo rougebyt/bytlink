@@ -1,12 +1,36 @@
-// TODO Phase 2 — fetch projects, render kanban board
-import { EmptyState } from '@/components/shared/EmptyState'
+import { Suspense } from 'react'
+import { createClient } from '@/lib/supabase/server'
+import { getProjects } from '@/actions/projects'
+import { getClients } from '@/actions/clients'
+import { ProjectsPageClient } from '@/components/projects/ProjectsPageClient'
+import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { PLAN_LIMITS } from '@/types'
 
-export default function ProjectsPage() {
+export const dynamic = 'force-dynamic'
+
+export default async function ProjectsPage() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+
+  const [projects, clients, { data: profile }] = await Promise.all([
+    getProjects(),
+    getClients(),
+    supabase.from('profiles').select('plan').eq('id', user!.id).single(),
+  ])
+
+  const plan = (profile?.plan ?? 'free') as keyof typeof PLAN_LIMITS
+  const limit = PLAN_LIMITS[plan].projects
+  const atLimit = limit !== Infinity && projects.length >= limit
+
   return (
-    <EmptyState
-      icon="◈"
-      title="Projects"
-      description="Kanban board with todo / in-progress / review / done columns. Phase 2."
-    />
+    <Suspense fallback={<LoadingSpinner />}>
+      <ProjectsPageClient
+        initialProjects={projects}
+        clients={clients}
+        plan={plan}
+        projectLimit={limit}
+        atLimit={atLimit}
+      />
+    </Suspense>
   )
 }
