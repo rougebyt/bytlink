@@ -1,16 +1,14 @@
-import { defineConfig, globalIgnores } from 'eslint/config'
-import nextVitals from 'eslint-config-next/core-web-vitals'
+import { FlatCompat } from '@eslint/eslintrc'
+import path from 'path'
+import { fileURLToPath } from 'url'
 
-const eslintConfig = defineConfig([
-  ...nextVitals,
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
 
-  // Override default ignores of eslint-config-next
-  globalIgnores([
-    '.next/**',
-    'out/**',
-    'build/**',
-    'next-env.d.ts',
-  ]),
-])
+const compat = new FlatCompat({ baseDirectory: __dirname })
 
-export default eslintConfig
+const config = [
+  ...compat.extends('next/core-web-vitals'),
+]
+
+export default config
