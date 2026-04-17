@@ -1,9 +1,13 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getProjectById } from '@/actions/projects'
+import { getProjectFiles, getStorageUsageBytes } from '@/actions/files'
 import { StatusBadge } from '@/components/projects/StatusBadge'
 import { ProjectDetailActions } from '@/components/projects/ProjectDetailActions'
+import { ProjectFilesSection } from '@/components/files/ProjectFilesSection'
 import { formatDate, formatCurrency } from '@/lib/utils'
+import { createClient } from '@/lib/supabase/server'
+import { PLAN_LIMITS } from '@/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,12 +17,22 @@ interface PageProps {
 
 export default async function ProjectDetailPage({ params }: PageProps) {
   const { id } = await params
-  const project = await getProjectById(id)
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+
+  const [project, files, usedBytes, { data: profile }] = await Promise.all([
+    getProjectById(id),
+    getProjectFiles(id),
+    getStorageUsageBytes(),
+    supabase.from('profiles').select('plan').eq('id', user!.id).single(),
+  ])
 
   if (!project) notFound()
 
-  const files    = (project as any).project_files  ?? []
-  const invoices = (project as any).invoices        ?? []
+  const plan = (profile?.plan ?? 'free') as keyof typeof PLAN_LIMITS
+  const limitBytes = PLAN_LIMITS[plan].storageMB * 1024 * 1024
+
+  const invoices = (project as any).invoices ?? []
 
   const totalInvoiced = invoices.reduce(
     (sum: number, inv: { amount: number }) => sum + Number(inv.amount),
@@ -96,7 +110,7 @@ export default async function ProjectDetailPage({ params }: PageProps) {
             </div>
           </div>
 
-          {/* Edit / Delete actions — client component */}
+          {/* Edit / Delete actions */}
           <ProjectDetailActions project={project} />
         </div>
       </div>
@@ -104,30 +118,17 @@ export default async function ProjectDetailPage({ params }: PageProps) {
       {/* Stats row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 20 }}>
         <StatCard label="Files" value={files.length} />
-        <StatCard
-          label="Invoiced"
-          value={formatCurrency(totalInvoiced)}
-          accent="var(--blue)"
-        />
-        <StatCard
-          label="Paid"
-          value={formatCurrency(totalPaid)}
-          accent="var(--green)"
-        />
+        <StatCard label="Invoiced" value={formatCurrency(totalInvoiced)} accent="var(--blue)" />
+        <StatCard label="Paid" value={formatCurrency(totalPaid)} accent="var(--green)" />
       </div>
 
-      {/* Files section */}
-      <Section
-        title="Files"
-        count={files.length}
-        emptyIcon="📎"
-        emptyText="No files attached to this project yet."
-        emptyHint="File upload will be available in Phase 3."
-      >
-        {files.map((file: any, i: number) => (
-          <FileRow key={file.id} file={file} last={i === files.length - 1} />
-        ))}
-      </Section>
+      {/* Files section — fully wired in Phase 3 */}
+      <ProjectFilesSection
+        projectId={project.id}
+        initialFiles={files}
+        usedBytes={usedBytes}
+        limitBytes={limitBytes}
+      />
 
       {/* Invoices section */}
       <Section
@@ -229,41 +230,6 @@ function Section({
       ) : (
         <div>{children}</div>
       )}
-    </div>
-  )
-}
-
-function FileRow({ file, last }: { file: any; last: boolean }) {
-  const sizeLabel =
-    file.file_size != null
-      ? file.file_size < 1024 * 1024
-        ? `${(file.file_size / 1024).toFixed(1)} KB`
-        : `${(file.file_size / 1024 / 1024).toFixed(1)} MB`
-      : null
-
-  return (
-    <div
-      style={{
-        display: 'flex', alignItems: 'center', gap: 14,
-        padding: '12px 20px',
-        borderBottom: last ? 'none' : '1px solid var(--border)',
-      }}
-    >
-      <span style={{ fontSize: 18, color: 'var(--muted2)', flexShrink: 0 }}>📄</span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            fontSize: 13.5, color: 'var(--text)', fontWeight: 500,
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}
-        >
-          {file.file_name}
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--muted2)', marginTop: 2 }}>
-          {formatDate(file.created_at)}
-          {sizeLabel && ` · ${sizeLabel}`}
-        </div>
-      </div>
     </div>
   )
 }
