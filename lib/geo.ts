@@ -1,5 +1,3 @@
-'use server'
-
 export async function getCountryFromIP(ip: string): Promise<string | null> {
   try {
     const res = await fetch(`https://ipapi.co/${ip}/country_name/`, {

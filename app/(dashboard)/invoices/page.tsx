@@ -1,12 +1,20 @@
-// TODO Phase 4 — fetch invoices, wire Stripe + Chapa checkout
-import { EmptyState } from '@/components/shared/EmptyState'
+import { Suspense } from 'react'
+import { getInvoices } from '@/actions/invoices'
+import { getProjects } from '@/actions/projects'
+import { InvoicesPageClient } from '@/components/invoices/InvoicesPageClient'
+import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 
-export default function InvoicesPage() {
+export const dynamic = 'force-dynamic'
+
+export default async function InvoicesPage() {
+  const [invoices, projects] = await Promise.all([
+    getInvoices(),
+    getProjects(),
+  ])
+
   return (
-    <EmptyState
-      icon="◎"
-      title="Invoices"
-      description="Invoice list with pending / paid / overdue states. Phase 4."
-    />
+    <Suspense fallback={<LoadingSpinner />}>
+      <InvoicesPageClient initialInvoices={invoices} projects={projects} />
+    </Suspense>
   )
 }

@@ -61,7 +61,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
               <MetaItem icon="🏢" value={client.company} />
             )}
             {client.email && (
-              <MetaItem icon="@" value={client.email} href={`mailto:${client.email}`} />
+              <MetaItem value={client.email} href={`mailto:${client.email}`} icon={''} />
             )}
             <MetaItem icon="📅" value={`Client since ${formatDate(client.created_at)}`} />
           </div>

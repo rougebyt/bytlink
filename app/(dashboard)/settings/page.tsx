@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { getStorageUsageBytes } from '@/actions/files'
 import { SettingsForm } from '@/components/settings/SettingsForm'
+import { BillingPortalButton } from '@/components/settings/BillingPortalButton'
 import { formatDate } from '@/lib/utils'
 import { PLAN_LIMITS } from '@/types'
 
@@ -53,7 +54,7 @@ export default async function SettingsPage() {
           </div>
           <div style={{ fontSize: 13, color: 'var(--muted)' }}>{planCfg.desc}</div>
         </div>
-        {plan === 'free' && (
+        {plan === 'free' ? (
           <a href="#" style={{
             background: 'var(--cyan)', color: '#000', textDecoration: 'none',
             padding: '8px 18px', borderRadius: 'var(--r)',
@@ -61,16 +62,8 @@ export default async function SettingsPage() {
           }}>
             Upgrade →
           </a>
-        )}
-        {plan !== 'free' && (
-          <a href="#" style={{
-            background: 'transparent', color: 'var(--muted)',
-            border: '1px solid var(--border2)', textDecoration: 'none',
-            padding: '8px 16px', borderRadius: 'var(--r)',
-            fontSize: 13, whiteSpace: 'nowrap',
-          }}>
-            Manage billing
-          </a>
+        ) : (
+          <BillingPortalButton />
         )}
       </div>
 
@@ -82,38 +75,25 @@ export default async function SettingsPage() {
         <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--muted)', marginBottom: 16 }}>
           Storage
         </div>
-
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
-          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>
-            {usedMB.toFixed(1)} MB used
-          </span>
+          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{usedMB.toFixed(1)} MB used</span>
           <span style={{ fontSize: 12, color: 'var(--muted)' }}>
             of {limitMB >= 1024 ? `${limitMB / 1024} GB` : `${limitMB} MB`}
           </span>
         </div>
-
-        <div style={{
-          height: 6, background: 'var(--bg3)',
-          borderRadius: 3, overflow: 'hidden', marginBottom: 10,
-        }}>
+        <div style={{ height: 6, background: 'var(--bg3)', borderRadius: 3, overflow: 'hidden', marginBottom: 10 }}>
           <div style={{
             height: '100%', width: `${usedPct}%`,
-            background: barColor, borderRadius: 3,
-            transition: 'width 0.4s ease',
+            background: barColor, borderRadius: 3, transition: 'width 0.4s ease',
           }} />
         </div>
-
         {usedPct > 80 && (
-          <div style={{
-            fontSize: 12, color: usedPct > 90 ? 'var(--red)' : 'var(--amber)',
-            marginBottom: 8,
-          }}>
+          <div style={{ fontSize: 12, color: usedPct > 90 ? 'var(--red)' : 'var(--amber)', marginBottom: 8 }}>
             {usedPct > 90
               ? 'Storage almost full — upgrade to continue uploading files.'
-              : 'You\'re using over 80% of your storage quota.'}
+              : "You're using over 80% of your storage quota."}
           </div>
         )}
-
         {plan === 'free' && (
           <div style={{ fontSize: 12, color: 'var(--muted2)' }}>
             <a href="#" style={{ color: 'var(--cyan)', textDecoration: 'none', fontWeight: 500 }}>

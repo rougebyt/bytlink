@@ -1,10 +1,12 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { getProjectById } from '@/actions/projects'
+import { getProjectById, getProjects } from '@/actions/projects'
 import { getProjectFiles, getStorageUsageBytes } from '@/actions/files'
+import { getInvoicesByProject } from '@/actions/invoices'
 import { StatusBadge } from '@/components/projects/StatusBadge'
 import { ProjectDetailActions } from '@/components/projects/ProjectDetailActions'
 import { ProjectFilesSection } from '@/components/files/ProjectFilesSection'
+import { ProjectInvoicesSection } from '@/components/invoices/ProjectInvoicesSection'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/server'
 import { PLAN_LIMITS } from '@/types'
@@ -20,9 +22,11 @@ export default async function ProjectDetailPage({ params }: PageProps) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  const [project, files, usedBytes, { data: profile }] = await Promise.all([
+  const [project, files, invoices, allProjects, usedBytes, { data: profile }] = await Promise.all([
     getProjectById(id),
     getProjectFiles(id),
+    getInvoicesByProject(id),
+    getProjects(),
     getStorageUsageBytes(),
     supabase.from('profiles').select('plan').eq('id', user!.id).single(),
   ])
@@ -32,15 +36,10 @@ export default async function ProjectDetailPage({ params }: PageProps) {
   const plan = (profile?.plan ?? 'free') as keyof typeof PLAN_LIMITS
   const limitBytes = PLAN_LIMITS[plan].storageMB * 1024 * 1024
 
-  const invoices = (project as any).invoices ?? []
-
-  const totalInvoiced = invoices.reduce(
-    (sum: number, inv: { amount: number }) => sum + Number(inv.amount),
-    0
-  )
+  const totalInvoiced = invoices.reduce((sum, inv) => sum + Number(inv.amount), 0)
   const totalPaid = invoices
-    .filter((inv: { status: string }) => inv.status === 'paid')
-    .reduce((sum: number, inv: { amount: number }) => sum + Number(inv.amount), 0)
+    .filter(inv => inv.status === 'paid')
+    .reduce((sum, inv) => sum + Number(inv.amount), 0)
 
   return (
     <div style={{ maxWidth: 860 }}>
@@ -54,12 +53,10 @@ export default async function ProjectDetailPage({ params }: PageProps) {
       </div>
 
       {/* Hero card */}
-      <div
-        style={{
-          background: 'var(--bg2)', border: '1px solid var(--border)',
-          borderRadius: 'var(--r2)', padding: 24, marginBottom: 20,
-        }}
-      >
+      <div style={{
+        background: 'var(--bg2)', border: '1px solid var(--border)',
+        borderRadius: 'var(--r2)', padding: 24, marginBottom: 20,
+      }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -89,15 +86,11 @@ export default async function ProjectDetailPage({ params }: PageProps) {
               )}
               {project.due_date && (
                 <MetaItem label="Due date">
-                  <span
-                    style={{
-                      fontSize: 13.5,
-                      color:
-                        project.status !== 'done' && new Date(project.due_date) < new Date()
-                          ? 'var(--red)'
-                          : 'var(--text)',
-                    }}
-                  >
+                  <span style={{
+                    fontSize: 13.5,
+                    color: project.status !== 'done' && new Date(project.due_date) < new Date()
+                      ? 'var(--red)' : 'var(--text)',
+                  }}>
                     {formatDate(project.due_date)}
                   </span>
                 </MetaItem>
@@ -110,19 +103,18 @@ export default async function ProjectDetailPage({ params }: PageProps) {
             </div>
           </div>
 
-          {/* Edit / Delete actions */}
           <ProjectDetailActions project={project} />
         </div>
       </div>
 
       {/* Stats row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 20 }}>
-        <StatCard label="Files" value={files.length} />
+        <StatCard label="Files"    value={files.length} />
         <StatCard label="Invoiced" value={formatCurrency(totalInvoiced)} accent="var(--blue)" />
-        <StatCard label="Paid" value={formatCurrency(totalPaid)} accent="var(--green)" />
+        <StatCard label="Paid"     value={formatCurrency(totalPaid)}     accent="var(--green)" />
       </div>
 
-      {/* Files section — fully wired in Phase 3 */}
+      {/* Files section */}
       <ProjectFilesSection
         projectId={project.id}
         initialFiles={files}
@@ -131,22 +123,14 @@ export default async function ProjectDetailPage({ params }: PageProps) {
       />
 
       {/* Invoices section */}
-      <Section
-        title="Invoices"
-        count={invoices.length}
-        emptyIcon="🧾"
-        emptyText="No invoices linked to this project yet."
-        emptyHint="Invoice creation will be available in Phase 4."
-      >
-        {invoices.map((invoice: any, i: number) => (
-          <InvoiceRow key={invoice.id} invoice={invoice} last={i === invoices.length - 1} />
-        ))}
-      </Section>
+      <ProjectInvoicesSection
+        projectId={project.id}
+        initialInvoices={invoices}
+        projects={allProjects}
+      />
     </div>
   )
 }
-
-// ─── Sub-components ───────────────────────────────────────────────────────────
 
 function MetaItem({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -161,117 +145,16 @@ function MetaItem({ label, children }: { label: string; children: React.ReactNod
 
 function StatCard({ label, value, accent }: { label: string; value: string | number; accent?: string }) {
   return (
-    <div
-      style={{
-        background: 'var(--bg3)', border: '1px solid var(--border)',
-        borderRadius: 'var(--r2)', padding: '16px 18px',
-      }}
-    >
+    <div style={{
+      background: 'var(--bg3)', border: '1px solid var(--border)',
+      borderRadius: 'var(--r2)', padding: '16px 18px',
+    }}>
       <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--muted)', marginBottom: 6 }}>
         {label}
       </div>
       <div style={{ fontSize: 22, fontWeight: 600, color: accent ?? 'var(--text)' }}>
         {value}
       </div>
-    </div>
-  )
-}
-
-function Section({
-  title,
-  count,
-  emptyIcon,
-  emptyText,
-  emptyHint,
-  children,
-}: {
-  title: string
-  count: number
-  emptyIcon: string
-  emptyText: string
-  emptyHint?: string
-  children: React.ReactNode
-}) {
-  return (
-    <div
-      style={{
-        background: 'var(--bg2)', border: '1px solid var(--border)',
-        borderRadius: 'var(--r2)', overflow: 'hidden', marginBottom: 16,
-      }}
-    >
-      <div
-        style={{
-          padding: '14px 20px',
-          borderBottom: '1px solid var(--border)',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        }}
-      >
-        <h3 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', margin: 0 }}>
-          {title}
-        </h3>
-        <span
-          style={{
-            fontSize: 11.5, background: 'var(--bg3)', color: 'var(--muted2)',
-            borderRadius: 10, padding: '2px 8px',
-          }}
-        >
-          {count}
-        </span>
-      </div>
-
-      {count === 0 ? (
-        <div style={{ padding: '28px 20px', textAlign: 'center' }}>
-          <div style={{ fontSize: 24, marginBottom: 8 }}>{emptyIcon}</div>
-          <div style={{ fontSize: 13.5, color: 'var(--muted)', marginBottom: 4 }}>{emptyText}</div>
-          {emptyHint && (
-            <div style={{ fontSize: 12, color: 'var(--muted2)' }}>{emptyHint}</div>
-          )}
-        </div>
-      ) : (
-        <div>{children}</div>
-      )}
-    </div>
-  )
-}
-
-const INVOICE_STATUS_CFG: Record<string, { label: string; color: string; bg: string }> = {
-  pending: { label: 'Pending', color: 'var(--amber)',  bg: 'var(--amber-dim)'  },
-  paid:    { label: 'Paid',    color: 'var(--green)',  bg: 'var(--green-dim)'  },
-  overdue: { label: 'Overdue', color: 'var(--red)',    bg: 'var(--red-dim)'    },
-}
-
-function InvoiceRow({ invoice, last }: { invoice: any; last: boolean }) {
-  const cfg = INVOICE_STATUS_CFG[invoice.status] ?? INVOICE_STATUS_CFG.pending
-
-  return (
-    <div
-      style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '12px 20px',
-        borderBottom: last ? 'none' : '1px solid var(--border)',
-        gap: 16,
-      }}
-    >
-      <div>
-        <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)' }}>
-          {formatCurrency(invoice.amount, invoice.currency)}
-        </div>
-        {invoice.due_date && (
-          <div style={{ fontSize: 12, color: 'var(--muted2)', marginTop: 2 }}>
-            Due {formatDate(invoice.due_date)}
-          </div>
-        )}
-      </div>
-      <span
-        style={{
-          display: 'inline-flex', alignItems: 'center',
-          padding: '3px 10px', borderRadius: 20,
-          fontSize: 11.5, fontWeight: 500,
-          color: cfg.color, background: cfg.bg,
-        }}
-      >
-        {cfg.label}
-      </span>
     </div>
   )
 }
