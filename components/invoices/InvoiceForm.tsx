@@ -3,7 +3,37 @@
 import { useState, useEffect } from 'react'
 import type { Invoice, Project } from '@/types'
 
-const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'ETB']
+// Currencies supported by both Stripe and Chapa
+const CURRENCIES = [
+  { code: 'USD', label: 'USD — US Dollar'        },
+  { code: 'EUR', label: 'EUR — Euro'              },
+  { code: 'GBP', label: 'GBP — British Pound'    },
+  { code: 'CAD', label: 'CAD — Canadian Dollar'  },
+  { code: 'AUD', label: 'AUD — Australian Dollar'},
+  { code: 'ETB', label: 'ETB — Ethiopian Birr'   },
+  { code: 'NGN', label: 'NGN — Nigerian Naira'   },
+  { code: 'KES', label: 'KES — Kenyan Shilling'  },
+  { code: 'GHS', label: 'GHS — Ghanaian Cedi'    },
+  { code: 'ZAR', label: 'ZAR — South African Rand'},
+]
+
+// Map browser timezone → sensible default currency.
+// Falls back to USD for anything unrecognised.
+function getDefaultCurrency(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''
+    if (tz.startsWith('Africa/Addis') || tz === 'Africa/Asmara') return 'ETB'
+    if (tz.startsWith('Africa/Lagos') || tz.startsWith('Africa/Abuja'))  return 'NGN'
+    if (tz.startsWith('Africa/Nairobi'))  return 'KES'
+    if (tz.startsWith('Africa/Accra'))    return 'GHS'
+    if (tz.startsWith('Africa/Johannesburg') || tz.startsWith('Africa/Harare')) return 'ZAR'
+    if (tz.startsWith('Europe/'))         return 'EUR'
+    if (tz.startsWith('America/Toronto') || tz.startsWith('America/Vancouver')) return 'CAD'
+    if (tz.startsWith('Australia/'))      return 'AUD'
+    if (tz.startsWith('Europe/London'))   return 'GBP'
+  } catch {}
+  return 'USD'
+}
 
 interface FormData {
   project_id: string
@@ -25,7 +55,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
   const [form, setForm] = useState<FormData>({
     project_id: initialData?.project_id ?? '',
     amount:     initialData?.amount     ? String(initialData.amount) : '',
-    currency:   initialData?.currency   ?? 'USD',
+    currency:   initialData?.currency   ?? getDefaultCurrency(),
     due_date:   initialData?.due_date   ? initialData.due_date.slice(0, 10) : '',
   })
   const [touched, setTouched] = useState<Partial<Record<keyof FormData, boolean>>>({})
@@ -36,7 +66,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
       setForm({
         project_id: initialData.project_id ?? '',
         amount:     initialData.amount ? String(initialData.amount) : '',
-        currency:   initialData.currency ?? 'USD',
+        currency:   initialData.currency ?? getDefaultCurrency(),
         due_date:   initialData.due_date ? initialData.due_date.slice(0, 10) : '',
       })
     }
@@ -62,8 +92,8 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
     })
   }
 
-  const projectError  = touched.project_id && !form.project_id ? 'Project is required' : null
-  const amountError   = touched.amount && (!form.amount || Number(form.amount) <= 0)
+  const projectError = touched.project_id && !form.project_id ? 'Project is required' : null
+  const amountError  = touched.amount && (!form.amount || Number(form.amount) <= 0)
     ? 'Enter a valid amount' : null
   const today = new Date().toISOString().slice(0, 10)
 
@@ -89,7 +119,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
             ...inputStyle(!!projectError),
             color: form.project_id ? 'var(--text)' : 'var(--muted)',
             cursor: 'pointer', appearance: 'none',
-            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%237a8394' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`,
+            backgroundImage: chevronSvg,
             backgroundRepeat: 'no-repeat', backgroundPosition: 'right 12px center',
             paddingRight: 32,
           }}
@@ -121,27 +151,44 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
           />
         </Field>
 
-        <Field label="Currency" style={{ width: 110 }}>
+        <Field label="Currency" style={{ width: 130 }}>
           <select
             value={form.currency}
             onChange={e => setForm(f => ({ ...f, currency: e.target.value }))}
             style={{
               ...inputStyle(false),
               cursor: 'pointer', appearance: 'none',
-              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%237a8394' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`,
+              backgroundImage: chevronSvg,
               backgroundRepeat: 'no-repeat', backgroundPosition: 'right 10px center',
               paddingRight: 28,
             }}
           >
             {CURRENCIES.map(c => (
-              <option key={c} value={c} style={{ background: 'var(--bg3)' }}>{c}</option>
+              <option key={c.code} value={c.code} style={{ background: 'var(--bg3)' }}>
+                {c.code}
+              </option>
             ))}
           </select>
+          <p style={{ fontSize: 11, color: 'var(--muted2)', margin: '4px 0 0' }}>
+            {CURRENCIES.find(c => c.code === form.currency)?.label.split('—')[1]?.trim()}
+          </p>
         </Field>
       </div>
 
+      {/* ETB hint */}
+      {form.currency === 'ETB' && (
+        <div style={{
+          background: 'var(--blue-dim)', border: '1px solid rgba(78,141,240,0.25)',
+          borderRadius: 'var(--r)', padding: '8px 12px',
+          fontSize: 12, color: 'var(--blue)',
+        }}>
+          Ethiopian Birr invoices will be processed via Chapa for payers in Ethiopia,
+          or Stripe (card) for international payers.
+        </div>
+      )}
+
       {/* Due date */}
-      <Field label="Due date" hint="Optional — shown on invoice and flagged when overdue">
+      <Field label="Due date" hint="Optional — flagged when overdue">
         <input
           type="date"
           value={form.due_date}
@@ -212,3 +259,5 @@ function inputStyle(hasError: boolean): React.CSSProperties {
     transition: 'border-color 0.15s',
   }
 }
+
+const chevronSvg = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%237a8394' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`

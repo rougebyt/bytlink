@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useUser } from '@/components/providers/UserProvider'
@@ -58,12 +59,13 @@ export function Sidebar() {
         display: 'flex', alignItems: 'center', gap: 10,
         borderBottom: '1px solid var(--border)', marginBottom: 8,
       }}>
-        <div style={{
-          width: 30, height: 30, background: 'var(--cyan)', borderRadius: 8,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 14, fontWeight: 700, color: '#000',
-        }}>P</div>
-        <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)' }}>bytlink</span>
+        <Image
+          src="/logo-wordmark.png"
+          alt="BytLink"
+          width={120}
+          height={30}
+          style={{ objectFit: 'contain' }}
+        />
       </div>
 
       <NavSection label="Main" />

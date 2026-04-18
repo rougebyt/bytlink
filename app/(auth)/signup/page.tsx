@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -38,10 +39,8 @@ export default function SignupPage() {
     if (error) {
       setError(error.message)
     } else if (data.session) {
-      // Auto-confirmed (e.g. local dev) — go straight to onboarding
       router.push('/onboarding')
     } else {
-      // Email confirmation required
       setConfirmSent(true)
     }
     setLoading(false)
@@ -49,13 +48,10 @@ export default function SignupPage() {
 
   return (
     <div style={{ width: '100%', maxWidth: 400 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 40, justifyContent: 'center' }}>
-        <div style={{
-          width: 34, height: 34, background: 'var(--cyan)', borderRadius: 9,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 16, fontWeight: 700, color: '#000',
-        }}>P</div>
-        <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--text)' }}>bytlink</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 40, justifyContent: 'center' }}>
+
+     <Image src="/logo-wordmark.png" alt="BytLink" width={160} height={30} style={{ objectFit: 'contain' }} />
+
       </div>
 
       <div style={{

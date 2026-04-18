@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 
@@ -60,13 +61,15 @@ export default function OnboardingPage() {
     }}>
       <div style={{ width: '100%', maxWidth: 440 }}>
         <div style={{ textAlign: 'center', marginBottom: 40 }}>
-          <div style={{
-            width: 52, height: 52, background: 'var(--cyan)', borderRadius: 14,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 24, fontWeight: 700, color: '#000', margin: '0 auto 16px',
-          }}>P</div>
+                  <Image
+                    src="/logo-wordmark.png"
+                    alt="BytLink"
+                    width={120}
+                    height={30}
+                    style={{ objectFit: 'contain' }}
+                  />
           <h1 style={{ fontSize: 22, fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>
-            Welcome to bytlink
+            Welcome to BytLink
           </h1>
           <p style={{ fontSize: 14, color: 'var(--muted)' }}>
             One quick thing before you start — where are you based?

@@ -9,24 +9,20 @@ import { getCountryFromIP, isEthiopian } from '@/lib/geo'
 import { generateToken } from '@/lib/utils'
 import type { ActionResult, CheckoutResult } from '@/types'
 
-// Service-role client — works whether or not a user session exists.
-// This is what lets the public /pay/[invoiceId] page trigger checkout
-// without requiring the client to log in.
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
-// ─── Single checkout action used by BOTH:
-//   • the dashboard PayButton (freelancer testing/previewing)
-//   • the public /pay/[invoiceId] page (client paying)
-// No session is required — ownership is verified via the invoice's user_id.
-// ─────────────────────────────────────────────────────────────────────────────
+// ─── Unified checkout ─────────────────────────────────────────────────────────
+// Works for both the dashboard PayButton (freelancer) and the public
+// /pay/[invoiceId] page (client). No session required.
 
 export async function initiatePublicCheckout(
   invoiceId: string
 ): Promise<ActionResult<CheckoutResult>> {
 
+  // 1. Fetch invoice
   const { data: invoice, error: invErr } = await supabaseAdmin
     .from('invoices')
     .select(`
@@ -43,42 +39,50 @@ export async function initiatePublicCheckout(
   if (invErr || !invoice) return { error: 'Invoice not found' }
   if (invoice.status === 'paid') return { error: 'This invoice has already been paid' }
 
-  // Freelancer profile — for country, Stripe customer id, name fallback
+  // 2. Freelancer profile — for Stripe customer id and name fallback ONLY.
+  //    We do NOT use profile.country for payment routing.
   const { data: profile } = await supabaseAdmin
     .from('profiles')
-    .select('country, stripe_customer_id, full_name')
+    .select('stripe_customer_id, full_name')
     .eq('id', invoice.user_id)
     .single()
 
-  // Country: profile → IP fallback
-  let country = profile?.country ?? null
-  if (!country) {
-    const hdrs = await headers()
-    const ip =
-      hdrs.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-      hdrs.get('x-real-ip') ??
-      null
-    if (ip) country = await getCountryFromIP(ip)
-  }
-
   const appUrl       = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
-  const projectTitle = (invoice.project as any)?.title ?? 'Project'
   const client       = (invoice.project as any)?.client
-  const clientName   = client?.name ?? profile?.full_name ?? 'Client'
+  const projectTitle = (invoice.project as any)?.title ?? 'Project'
+  const clientName   = client?.name?.trim() || profile?.full_name || 'Client'
 
-  // Resolve a valid email — Chapa requires one, Stripe benefits from one.
-  // Priority: client email → freelancer auth email → deterministic placeholder.
-  let clientEmail: string = client?.email ?? ''
-  if (!clientEmail || !clientEmail.includes('@')) {
+  // 3. Resolve payer email.
+  //    Priority: client.email → freelancer auth email.
+  //    If neither is a real address, note it — we'll decide per-gateway below.
+  let payerEmail = client?.email?.trim() ?? ''
+  if (!payerEmail || !payerEmail.includes('@')) {
     const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
-    clientEmail = authUser?.user?.email ?? ''
+    payerEmail = authUser?.user?.email?.trim() ?? ''
   }
-  if (!clientEmail || !clientEmail.includes('@')) {
-    clientEmail = `invoice+${invoiceId.slice(0, 8)}@bytlink.app`
+  const hasValidEmail = payerEmail.includes('@') && payerEmail.includes('.')
+
+  // 4. Detect country from the PAYER's IP — this is the request coming from
+  //    the client's browser (or the freelancer's browser for previews).
+  //    We never use profile.country because that's the freelancer's location.
+  const hdrs = await headers()
+  const rawIp =
+    hdrs.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    hdrs.get('x-real-ip') ??
+    null
+
+  let payerCountry: string | null = null
+  if (rawIp && rawIp !== '::1' && rawIp !== '127.0.0.1') {
+    payerCountry = await getCountryFromIP(rawIp)
   }
 
-  // ── Ethiopian → Chapa ──────────────────────────────────────────────────────
-  if (isEthiopian(country)) {
+  // 5. Route: Chapa only when payer is Ethiopian AND we have a real email.
+  //    Without a valid email Chapa will reject with validation.email — fall
+  //    back to Stripe which can work without one.
+  const useChapa = isEthiopian(payerCountry) && hasValidEmail
+
+  // ── Chapa ──────────────────────────────────────────────────────────────────
+  if (useChapa) {
     const tx_ref     = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
     const nameParts  = clientName.trim().split(/\s+/)
     const first_name = nameParts[0]
@@ -88,12 +92,16 @@ export async function initiatePublicCheckout(
       const chapaRes = await initializeChapaPayment({
         amount:       String(invoice.amount),
         currency:     'ETB',
-        email:        clientEmail,
+        email:        payerEmail,
         first_name,
         last_name,
         tx_ref,
         callback_url: `${appUrl}/api/webhooks/chapa`,
         return_url:   `${appUrl}/pay/${invoiceId}?paid=1`,
+        customizations: {
+          title:       projectTitle,
+          description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
+        },
       })
 
       await supabaseAdmin
@@ -103,16 +111,17 @@ export async function initiatePublicCheckout(
 
       return { data: { url: chapaRes.data.checkout_url } }
     } catch (err: any) {
+      // Surface the real Chapa error message so it's visible in the UI
       return { error: err.message ?? 'Chapa checkout failed' }
     }
   }
 
-  // ── Global → Stripe Checkout ───────────────────────────────────────────────
+  // ── Stripe ─────────────────────────────────────────────────────────────────
   let stripeCustomerId = profile?.stripe_customer_id ?? null
 
   if (!stripeCustomerId) {
     const customer = await stripe.customers.create({
-      email:    clientEmail,
+      ...(hasValidEmail && { email: payerEmail }),
       name:     clientName,
       metadata: { supabase_user_id: invoice.user_id },
     })
@@ -163,7 +172,7 @@ export async function initiatePublicCheckout(
   }
 }
 
-// ─── Stripe Customer Portal (freelancer billing management) ───────────────────
+// ─── Stripe Customer Portal ────────────────────────────────────────────────────
 
 export async function createCustomerPortalSession(): Promise<ActionResult<CheckoutResult>> {
   const supabase = await createClient()

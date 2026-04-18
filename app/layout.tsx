@@ -16,8 +16,15 @@ const dmMono = DM_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'bytlink — Client Portal for Freelancers',
+  title: 'BytLink — Client Portal for Freelancers',
   description: 'Manage clients, projects, invoices, and files in one beautiful dark portal.',
+  icons: {
+    icon: [
+      { url: '/favicon.ico',           sizes: 'any'   },
+      { url: '/icon.png',              type: 'image/png', sizes: '32x32' },
+    ],
+    apple: '/apple-icon.png',
+  },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

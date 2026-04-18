@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import Image from 'next/image'
 import { createClient } from '@supabase/supabase-js'
 import { PublicPayClient } from '@/components/invoices/PublicPayClient'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -59,11 +60,9 @@ export default async function PublicPayPage({
 
         {/* Brand */}
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{
-            width: 40, height: 40, background: 'var(--cyan)', borderRadius: 10,
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 18, fontWeight: 700, color: '#000', marginBottom: 10,
-          }}>P</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 10 }}>
+            <Image src="/logo-wordmark.png" alt="BytLink" width={160} height={30} style={{ objectFit: 'contain' }} />
+          </div>
           <div style={{ fontSize: 14, color: 'var(--muted)' }}>
             Invoice from{' '}
             <strong style={{ color: 'var(--text)' }}>
@@ -81,7 +80,7 @@ export default async function PublicPayPage({
 
           <div style={{ padding: '28px 28px 24px' }}>
 
-            {/* ── PAID STATE: just a thank you, nothing else ── */}
+            {/* ── PAID STATE ── */}
             {isPaid ? (
               <div style={{ textAlign: 'center', padding: '24px 0' }}>
                 <div style={{ fontSize: 48, marginBottom: 16 }}>✓</div>
@@ -98,7 +97,6 @@ export default async function PublicPayPage({
               </div>
             ) : (
               <>
-                {/* Just-paid success banner (before webhook lands, redirect shows this) */}
                 {paid === '1' && (
                   <div style={{
                     background: 'var(--green-dim)', border: '1px solid var(--green)',
@@ -151,7 +149,6 @@ export default async function PublicPayPage({
                   <MetaRow label="Issued" value={formatDate(invoice.created_at)} />
                 </div>
 
-                {/* Pay button */}
                 <PublicPayClient invoiceId={invoiceId} />
               </>
             )}
