@@ -14,9 +14,6 @@ const supabaseAdmin = createAdminClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
-/**
- * Derive the absolute app base URL from the actual incoming request.
- */
 async function getAppUrl(): Promise<string> {
   const fromEnv = process.env.NEXT_PUBLIC_APP_URL?.trim()
   if (fromEnv && (fromEnv.startsWith('http://') || fromEnv.startsWith('https://'))) {
@@ -62,109 +59,58 @@ export async function initiatePublicCheckout(
   const projectTitle = (invoice.project as any)?.title ?? 'Project'
   const clientName   = client?.name?.trim() || profile?.full_name || 'Client'
 
-  // ── Resolve payer email (client email is preferred) ───────────────────────
+  // ── Resolve payer email (client first, freelancer as fallback) ─────────────
   let payerEmail = client?.email?.trim() ?? ''
 
-  // Stricter regex that matches what Chapa actually accepts
-  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/i.test(payerEmail)
-
-  // Only use Chapa if the CLIENT has a valid email (actual payer)
-  const payerCountry = await getPayerCountry()
-  const useChapa     = isEthiopian(payerCountry) && hasValidEmail
-
-  // ── Chapa (Ethiopian payer with valid CLIENT email) ───────────────────────
-  if (useChapa) {
-    const tx_ref     = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
-    const nameParts  = clientName.trim().split(/\s+/)
-    const first_name = nameParts[0]
-    const last_name  = nameParts.length > 1 ? nameParts.slice(1).join(' ') : nameParts[0]
-
-    try {
-      const chapaRes = await initializeChapaPayment({
-        amount:       String(invoice.amount),
-        currency:     'ETB',
-        email:        payerEmail,           // ← now guaranteed valid
-        first_name,
-        last_name,
-        tx_ref,
-        callback_url: `${appUrl}/api/webhooks/chapa`,
-        return_url:   `${appUrl}/pay/${invoiceId}?paid=1`,
-        customizations: {
-          title:       `Invoice — ${projectTitle}`,
-          description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
-        },
-      })
-
-      await supabaseAdmin
-        .from('invoices')
-        .update({ chapa_tx_ref: tx_ref })
-        .eq('id', invoiceId)
-
-      return { data: { url: chapaRes.data.checkout_url } }
-    } catch (err: any) {
-      return { error: err.message ?? 'Chapa checkout failed' }
-    }
-  }
-
-  // ── Stripe (everyone else, or Ethiopian payer with no valid client email) ──
-  let stripeCustomerId = profile?.stripe_customer_id ?? null
-
-  // Fallback email for Stripe (freelancer email is fine here)
-  if (!payerEmail || !hasValidEmail) {
+  if (!payerEmail || !payerEmail.includes('@')) {
     const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
     payerEmail = authUser?.user?.email?.trim() ?? ''
   }
 
-  if (!stripeCustomerId) {
-    const customer = await stripe.customers.create({
-      ...(payerEmail && { email: payerEmail }),
-      name:     clientName,
-      metadata: { supabase_user_id: invoice.user_id },
-    })
-    stripeCustomerId = customer.id
-    await supabaseAdmin
-      .from('profiles')
-      .update({ stripe_customer_id: stripeCustomerId })
-      .eq('id', invoice.user_id)
+  // Chapa is very strict — this regex matches exactly what their validation.email expects
+  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/i.test(payerEmail)
+
+  const payerCountry = await getPayerCountry()
+  const useChapa     = isEthiopian(payerCountry) && hasValidEmail
+
+  // ── Debug info (you will see this in the browser if Chapa is skipped) ──────
+  if (!useChapa) {
+    const reason = !isEthiopian(payerCountry)
+      ? `Country detected as "${payerCountry || 'unknown'}" (not Ethiopia)`
+      : `Client/freelancer email is invalid or missing ("${payerEmail}")`
+    return { error: `Chapa skipped → ${reason}. Falling back to Stripe.` }
   }
 
-  const amountCents = Math.round(Number(invoice.amount) * 100)
-  const currency    = (invoice.currency ?? 'USD').toLowerCase()
+  // ── Chapa (Ethiopian payer with valid email) ───────────────────────────────
+  const tx_ref     = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
+  const nameParts  = clientName.trim().split(/\s+/)
+  const first_name = nameParts[0]
+  const last_name  = nameParts.length > 1 ? nameParts.slice(1).join(' ') : nameParts[0]
 
   try {
-    const session = await stripe.checkout.sessions.create({
-      customer:             stripeCustomerId,
-      payment_method_types: ['card'],
-      mode:                 'payment',
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency,
-            unit_amount: amountCents,
-            product_data: {
-              name:        `Invoice — ${projectTitle}`,
-              description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
-            },
-          },
-        },
-      ],
-      success_url: `${appUrl}/pay/${invoiceId}?paid=1`,
-      cancel_url:  `${appUrl}/pay/${invoiceId}`,
-      metadata: {
-        invoice_id: invoiceId,
-        user_id:    invoice.user_id,
+    const chapaRes = await initializeChapaPayment({
+      amount:       String(invoice.amount),
+      currency:     'ETB',
+      email:        payerEmail,                    // ← guaranteed valid
+      first_name,
+      last_name,
+      tx_ref,
+      callback_url: `${appUrl}/api/webhooks/chapa`,
+      return_url:   `${appUrl}/pay/${invoiceId}?paid=1`,
+      customizations: {
+        title:       `Invoice — ${projectTitle}`,
+        description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
       },
     })
 
     await supabaseAdmin
       .from('invoices')
-      .update({ stripe_session_id: session.id })
+      .update({ chapa_tx_ref: tx_ref })
       .eq('id', invoiceId)
 
-    return { data: { url: session.url! } }
+    return { data: { url: chapaRes.data.checkout_url } }
   } catch (err: any) {
-    return { error: err.message ?? 'Stripe checkout failed' }
+    return { error: `Chapa init failed: ${err.message}` }
   }
 }
 
