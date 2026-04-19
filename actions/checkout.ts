@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { stripe } from '@/lib/stripe'
 import { initializeChapaPayment } from '@/lib/chapa'
-import { getCountryFromIP, isEthiopian } from '@/lib/geo'
+import { getPayerCountry, isEthiopian } from '@/lib/geo'
 import { generateToken } from '@/lib/utils'
 import type { ActionResult, CheckoutResult } from '@/types'
 
@@ -14,15 +14,31 @@ const supabaseAdmin = createAdminClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
+/**
+ * Derive the absolute app base URL from the actual incoming request.
+ * This is the only reliable source — env vars can be missing, wrong, or
+ * stripped in some deployment environments, leading to "Invalid URL" errors.
+ */
+async function getAppUrl(): Promise<string> {
+  // Explicit env var takes priority (set this in production for reliability)
+  const fromEnv = process.env.NEXT_PUBLIC_APP_URL?.trim()
+  if (fromEnv && (fromEnv.startsWith('http://') || fromEnv.startsWith('https://'))) {
+    return fromEnv
+  }
+
+  // Fall back to reconstructing from request headers
+  const hdrs = await headers()
+  const host = hdrs.get('x-forwarded-host') ?? hdrs.get('host') ?? 'localhost:3000'
+  const proto = hdrs.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
+  return `${proto}://${host}`
+}
+
 // ─── Unified checkout ─────────────────────────────────────────────────────────
-// Works for both the dashboard PayButton (freelancer) and the public
-// /pay/[invoiceId] page (client). No session required.
 
 export async function initiatePublicCheckout(
   invoiceId: string
 ): Promise<ActionResult<CheckoutResult>> {
 
-  // 1. Fetch invoice
   const { data: invoice, error: invErr } = await supabaseAdmin
     .from('invoices')
     .select(`
@@ -39,49 +55,30 @@ export async function initiatePublicCheckout(
   if (invErr || !invoice) return { error: 'Invoice not found' }
   if (invoice.status === 'paid') return { error: 'This invoice has already been paid' }
 
-  // 2. Freelancer profile — for Stripe customer id and name fallback ONLY.
-  //    We do NOT use profile.country for payment routing.
   const { data: profile } = await supabaseAdmin
     .from('profiles')
     .select('stripe_customer_id, full_name')
     .eq('id', invoice.user_id)
     .single()
 
-  const appUrl       = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+  const appUrl       = await getAppUrl()
   const client       = (invoice.project as any)?.client
   const projectTitle = (invoice.project as any)?.title ?? 'Project'
   const clientName   = client?.name?.trim() || profile?.full_name || 'Client'
 
-  // 3. Resolve payer email.
-  //    Priority: client.email → freelancer auth email.
-  //    If neither is a real address, note it — we'll decide per-gateway below.
+  // Resolve payer email: client → freelancer auth email
   let payerEmail = client?.email?.trim() ?? ''
   if (!payerEmail || !payerEmail.includes('@')) {
     const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
     payerEmail = authUser?.user?.email?.trim() ?? ''
   }
-  const hasValidEmail = payerEmail.includes('@') && payerEmail.includes('.')
+  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail)
 
-  // 4. Detect country from the PAYER's IP — this is the request coming from
-  //    the client's browser (or the freelancer's browser for previews).
-  //    We never use profile.country because that's the freelancer's location.
-  const hdrs = await headers()
-  const rawIp =
-    hdrs.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    hdrs.get('x-real-ip') ??
-    null
+  // Detect payer country from request headers (Vercel/CF in prod, ipapi.co in dev)
+  const payerCountry = await getPayerCountry()
+  const useChapa     = isEthiopian(payerCountry) && hasValidEmail
 
-  let payerCountry: string | null = null
-  if (rawIp && rawIp !== '::1' && rawIp !== '127.0.0.1') {
-    payerCountry = await getCountryFromIP(rawIp)
-  }
-
-  // 5. Route: Chapa only when payer is Ethiopian AND we have a real email.
-  //    Without a valid email Chapa will reject with validation.email — fall
-  //    back to Stripe which can work without one.
-  const useChapa = isEthiopian(payerCountry) && hasValidEmail
-
-  // ── Chapa ──────────────────────────────────────────────────────────────────
+  // ── Chapa (Ethiopian payer with valid email) ───────────────────────────────
   if (useChapa) {
     const tx_ref     = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
     const nameParts  = clientName.trim().split(/\s+/)
@@ -99,7 +96,7 @@ export async function initiatePublicCheckout(
         callback_url: `${appUrl}/api/webhooks/chapa`,
         return_url:   `${appUrl}/pay/${invoiceId}?paid=1`,
         customizations: {
-          title:       projectTitle,
+          title:       `Invoice — ${projectTitle}`,
           description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
         },
       })
@@ -111,12 +108,11 @@ export async function initiatePublicCheckout(
 
       return { data: { url: chapaRes.data.checkout_url } }
     } catch (err: any) {
-      // Surface the real Chapa error message so it's visible in the UI
       return { error: err.message ?? 'Chapa checkout failed' }
     }
   }
 
-  // ── Stripe ─────────────────────────────────────────────────────────────────
+  // ── Stripe (everyone else, or Ethiopian payer with no email) ───────────────
   let stripeCustomerId = profile?.stripe_customer_id ?? null
 
   if (!stripeCustomerId) {
@@ -189,7 +185,7 @@ export async function createCustomerPortalSession(): Promise<ActionResult<Checko
     return { error: 'No billing account found. Make a payment first to create one.' }
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+  const appUrl = await getAppUrl()
 
   try {
     const session = await stripe.billingPortal.sessions.create({
