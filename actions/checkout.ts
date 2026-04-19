@@ -16,17 +16,13 @@ const supabaseAdmin = createAdminClient(
 
 /**
  * Derive the absolute app base URL from the actual incoming request.
- * This is the only reliable source — env vars can be missing, wrong, or
- * stripped in some deployment environments, leading to "Invalid URL" errors.
  */
 async function getAppUrl(): Promise<string> {
-  // Explicit env var takes priority (set this in production for reliability)
   const fromEnv = process.env.NEXT_PUBLIC_APP_URL?.trim()
   if (fromEnv && (fromEnv.startsWith('http://') || fromEnv.startsWith('https://'))) {
     return fromEnv
   }
 
-  // Fall back to reconstructing from request headers
   const hdrs = await headers()
   const host = hdrs.get('x-forwarded-host') ?? hdrs.get('host') ?? 'localhost:3000'
   const proto = hdrs.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
@@ -66,19 +62,17 @@ export async function initiatePublicCheckout(
   const projectTitle = (invoice.project as any)?.title ?? 'Project'
   const clientName   = client?.name?.trim() || profile?.full_name || 'Client'
 
-  // Resolve payer email: client → freelancer auth email
+  // ── Resolve payer email (client email is preferred) ───────────────────────
   let payerEmail = client?.email?.trim() ?? ''
-  if (!payerEmail || !payerEmail.includes('@')) {
-    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
-    payerEmail = authUser?.user?.email?.trim() ?? ''
-  }
+
+  // Stricter regex that matches what Chapa actually accepts
   const hasValidEmail = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/i.test(payerEmail)
 
-  // Detect payer country from request headers (Vercel/CF in prod, ipapi.co in dev)
+  // Only use Chapa if the CLIENT has a valid email (actual payer)
   const payerCountry = await getPayerCountry()
   const useChapa     = isEthiopian(payerCountry) && hasValidEmail
 
-  // ── Chapa (Ethiopian payer with valid email) ───────────────────────────────
+  // ── Chapa (Ethiopian payer with valid CLIENT email) ───────────────────────
   if (useChapa) {
     const tx_ref     = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
     const nameParts  = clientName.trim().split(/\s+/)
@@ -89,7 +83,7 @@ export async function initiatePublicCheckout(
       const chapaRes = await initializeChapaPayment({
         amount:       String(invoice.amount),
         currency:     'ETB',
-        email:        payerEmail,
+        email:        payerEmail,           // ← now guaranteed valid
         first_name,
         last_name,
         tx_ref,
@@ -112,12 +106,18 @@ export async function initiatePublicCheckout(
     }
   }
 
-  // ── Stripe (everyone else, or Ethiopian payer with no email) ───────────────
+  // ── Stripe (everyone else, or Ethiopian payer with no valid client email) ──
   let stripeCustomerId = profile?.stripe_customer_id ?? null
+
+  // Fallback email for Stripe (freelancer email is fine here)
+  if (!payerEmail || !hasValidEmail) {
+    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
+    payerEmail = authUser?.user?.email?.trim() ?? ''
+  }
 
   if (!stripeCustomerId) {
     const customer = await stripe.customers.create({
-      ...(hasValidEmail && { email: payerEmail }),
+      ...(payerEmail && { email: payerEmail }),
       name:     clientName,
       metadata: { supabase_user_id: invoice.user_id },
     })
