@@ -72,7 +72,7 @@ export async function initiatePublicCheckout(
     const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
     payerEmail = authUser?.user?.email?.trim() ?? ''
   }
-  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail)
+  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/i.test(payerEmail)
 
   // Detect payer country from request headers (Vercel/CF in prod, ipapi.co in dev)
   const payerCountry = await getPayerCountry()
