@@ -59,45 +59,42 @@ export async function initiatePublicCheckout(
   const projectTitle = (invoice.project as any)?.title ?? 'Project'
   const clientName   = client?.name?.trim() || profile?.full_name || 'Client'
 
-  // ── Resolve payer email (client first, freelancer as fallback) ─────────────
-  let payerEmail = client?.email?.trim() ?? ''
+  // ── Payer email (MUST be from the CLIENT for Chapa) ───────────────────────
+  const payerEmail = client?.email?.trim() ?? ''
 
-  if (!payerEmail || !payerEmail.includes('@')) {
-    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
-    payerEmail = authUser?.user?.email?.trim() ?? ''
-  }
-
-  // Chapa is very strict — this regex matches exactly what their validation.email expects
+  // Very strict check (matches Chapa's Laravel validator)
   const hasValidEmail = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/i.test(payerEmail)
 
   const payerCountry = await getPayerCountry()
-  const useChapa     = isEthiopian(payerCountry) && hasValidEmail
+  const isET         = isEthiopian(payerCountry)
 
-  // ── Debug info (you will see this in the browser if Chapa is skipped) ──────
-  if (!useChapa) {
-    const reason = !isEthiopian(payerCountry)
-      ? `Country detected as "${payerCountry || 'unknown'}" (not Ethiopia)`
-      : `Client/freelancer email is invalid or missing ("${payerEmail}")`
-    return { error: `Chapa skipped → ${reason}. Falling back to Stripe.` }
+  // Only use Chapa if we have a REAL client email
+  if (!isET || !hasValidEmail) {
+    const reason = !isET
+      ? `Country detected: ${payerCountry || 'unknown'} (not Ethiopia)`
+      : `Client email is missing or invalid ("${payerEmail}")`
+    return { error: `Chapa skipped → ${reason}. Using Stripe instead.` }
   }
 
-  // ── Chapa (Ethiopian payer with valid email) ───────────────────────────────
+  // ── Chapa path ─────────────────────────────────────────────────────────────
   const tx_ref     = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
-  const nameParts  = clientName.trim().split(/\s+/)
+  const nameParts  = clientName.split(/\s+/)
   const first_name = nameParts[0]
-  const last_name  = nameParts.length > 1 ? nameParts.slice(1).join(' ') : nameParts[0]
+  const last_name  = nameParts.length > 1 ? nameParts.slice(1).join(' ') : first_name
 
   try {
     const chapaRes = await initializeChapaPayment({
       amount:       String(invoice.amount),
       currency:     'ETB',
-      email:        payerEmail,                    // ← guaranteed valid
+      email:        payerEmail,           // ← now guaranteed valid client email
       first_name,
       last_name,
+      // phone_number is optional but highly recommended by Chapa
+      // (add phone field to clients table later if you want)
       tx_ref,
       callback_url: `${appUrl}/api/webhooks/chapa`,
       return_url:   `${appUrl}/pay/${invoiceId}?paid=1`,
-      customizations: {
+      customizations: {                    // ← singular "customization" (official docs)
         title:       `Invoice — ${projectTitle}`,
         description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
       },
