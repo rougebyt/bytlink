@@ -1,28 +1,19 @@
 import { createHmac } from 'crypto'
 
-// ─── Per Chapa docs: https://developer.chapa.co/integrations/accept-payments
-//
-// Required:  amount, currency (ETB or USD)
-// Optional:  everything else including email, first_name, last_name
-//
-// customization must be a nested object — NOT bracket notation like
-// "customization[title]" which is PHP/form-encoded syntax, not JSON.
-
 export interface ChapaInitPayload {
   amount: string
   currency: 'ETB' | 'USD'
   tx_ref: string
   callback_url: string
   return_url: string
-  // Optional
+  // All optional per Chapa docs
   email?: string
   first_name?: string
   last_name?: string
   phone_number?: string
   customization?: {
-    title?: string
-    description?: string
-    logo?: string
+    title?: string        // max 16 chars, only [a-z0-9 \-_.] (case insensitive)
+    description?: string  // same charset, no explicit max but keep it short
   }
   meta?: {
     hide_receipt?: boolean
@@ -36,9 +27,22 @@ export interface ChapaInitPayload {
 export interface ChapaInitResponse {
   message: string
   status: string
-  data: {
-    checkout_url: string
-  }
+  data: { checkout_url: string }
+}
+
+/**
+ * Sanitize a string for Chapa's customization fields.
+ * Allowed: letters, numbers, hyphens, underscores, spaces, dots.
+ * Everything else (em dashes, #, !, etc.) is stripped/replaced.
+ */
+export function sanitizeChapaText(text: string, maxLen: number): string {
+  return text
+    .replace(/[—–]/g, '-')           // typographic dashes → hyphen
+    .replace(/[^\w\s.\-]/g, '')      // strip anything not in [a-z0-9 _ . -]
+    .replace(/\s+/g, ' ')            // collapse whitespace
+    .trim()
+    .slice(0, maxLen)
+    .trim()
 }
 
 export async function initializeChapaPayment(
@@ -53,7 +57,6 @@ export async function initializeChapaPayment(
     body: JSON.stringify(payload),
   })
 
-  // Read body once regardless of status
   const text = await res.text()
 
   if (!res.ok) {
@@ -68,13 +71,11 @@ export async function initializeChapaPayment(
   }
 
   if (data.status !== 'success' || !data.data?.checkout_url) {
-    throw new Error(`Chapa: ${data.message ?? 'Unknown error'}`)
+    throw new Error(`Chapa: ${typeof data.message === 'string' ? data.message : JSON.stringify(data.message)}`)
   }
 
   return data
 }
-
-// ─── Webhook verification ─────────────────────────────────────────────────────
 
 export function verifyChapaWebhook(payload: string, signature: string): boolean {
   const secret = process.env.CHAPA_WEBHOOK_SECRET

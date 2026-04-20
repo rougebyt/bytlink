@@ -4,7 +4,7 @@ import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { stripe } from '@/lib/stripe'
-import { initializeChapaPayment } from '@/lib/chapa'
+import { initializeChapaPayment, sanitizeChapaText } from '@/lib/chapa'
 import { generateToken } from '@/lib/utils'
 import type { ActionResult, CheckoutResult } from '@/types'
 
@@ -13,11 +13,6 @@ const supabaseAdmin = createAdminClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
-/**
- * Build app base URL from request headers — never trust env var alone.
- * NEXT_PUBLIC_APP_URL being empty/missing caused "Invalid URL: An explicit
- * scheme must be provided" on every checkout attempt.
- */
 async function getAppUrl(): Promise<string> {
   const fromEnv = process.env.NEXT_PUBLIC_APP_URL?.trim()
   if (fromEnv?.startsWith('http://') || fromEnv?.startsWith('https://')) {
@@ -29,16 +24,7 @@ async function getAppUrl(): Promise<string> {
   return `${proto}://${host}`
 }
 
-// ─── Routing rule ─────────────────────────────────────────────────────────────
-//
-//  invoice.currency === 'ETB'  →  Chapa
-//    Chapa handles ETB natively. It also accepts international Visa/Mastercard,
-//    so ETB invoices can be paid by anyone worldwide via Chapa.
-//
-//  invoice.currency !== 'ETB'  →  Stripe
-//    All other Stripe-supported currencies (USD, EUR, GBP, CAD, AUD, …).
-//
-//  Payer location is irrelevant — the invoice currency decides routing entirely.
+// ─── Routing: ETB → Chapa | anything else → Stripe ───────────────────────────
 
 export async function initiatePublicCheckout(
   invoiceId: string
@@ -71,18 +57,31 @@ export async function initiatePublicCheckout(
   const projectTitle = (invoice.project as any)?.title ?? 'Project'
   const clientName   = client?.name?.trim() || profile?.full_name || 'Client'
 
-  // Try to get an email — optional for both gateways but good to have
+  // Resolve optional email
   let payerEmail = client?.email?.trim() ?? ''
   if (!payerEmail || !payerEmail.includes('@')) {
     const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
     payerEmail = authUser?.user?.email?.trim() ?? ''
   }
-  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail)
+  // Strict RFC-like validation — if it fails this, don't send it at all
+  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payerEmail)
 
   // ── ETB → Chapa ─────────────────────────────────────────────────────────────
   if (currency === 'ETB') {
     const tx_ref    = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
     const nameParts = clientName.trim().split(/\s+/)
+
+    // Chapa customization rules:
+    //   title       — max 16 chars, only [a-z0-9 _ . -] (no em dash, no #, etc.)
+    //   description — same charset, keep short
+    const chapaTitle = sanitizeChapaText(
+      `Inv ${invoiceId.slice(0, 8).toUpperCase()}`,
+      16
+    )
+    const chapaDesc = sanitizeChapaText(
+      projectTitle,
+      64
+    )
 
     const chapaPayload: Parameters<typeof initializeChapaPayment>[0] = {
       amount:       String(invoice.amount),
@@ -90,13 +89,14 @@ export async function initiatePublicCheckout(
       tx_ref,
       callback_url: `${appUrl}/api/webhooks/chapa`,
       return_url:   `${appUrl}/pay/${invoiceId}?paid=1`,
-      // Only include optional fields when we actually have values
+      // Only include email if it passes strict validation — empty string causes
+      // Chapa's validation.email error even when the field is "optional"
       ...(hasValidEmail        && { email:      payerEmail }),
-      ...(nameParts[0]         && { first_name: nameParts[0] }),
-      ...(nameParts.length > 1 && { last_name:  nameParts.slice(1).join(' ') }),
+      ...(nameParts[0]         && { first_name: nameParts[0].slice(0, 50) }),
+      ...(nameParts.length > 1 && { last_name:  nameParts.slice(1).join(' ').slice(0, 50) }),
       customization: {
-        title:       `Invoice — ${projectTitle}`,
-        description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
+        title:       chapaTitle,
+        description: chapaDesc,
       },
     }
 
