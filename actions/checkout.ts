@@ -57,46 +57,29 @@ export async function initiatePublicCheckout(
   const projectTitle = (invoice.project as any)?.title ?? 'Project'
   const clientName   = client?.name?.trim() || profile?.full_name || 'Client'
 
-  // Resolve optional email
-  let payerEmail = client?.email?.trim() ?? ''
-  if (!payerEmail || !payerEmail.includes('@')) {
-    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
-    payerEmail = authUser?.user?.email?.trim() ?? ''
-  }
-  // Strict RFC-like validation — if it fails this, don't send it at all
-  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payerEmail)
-
   // ── ETB → Chapa ─────────────────────────────────────────────────────────────
   if (currency === 'ETB') {
     const tx_ref    = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
     const nameParts = clientName.trim().split(/\s+/)
 
-    // Chapa customization rules:
-    //   title       — max 16 chars, only [a-z0-9 _ . -] (no em dash, no #, etc.)
-    //   description — same charset, keep short
-    const chapaTitle = sanitizeChapaText(
-      `Inv ${invoiceId.slice(0, 8).toUpperCase()}`,
-      16
-    )
-    const chapaDesc = sanitizeChapaText(
-      projectTitle,
-      64
-    )
-
+    // Chapa customization constraints:
+    //   title       — max 16 chars, only [a-z0-9 _ . -] (no em dash, no special chars)
+    //   description — same charset
+    // We do NOT send email — it's optional per Chapa docs and every attempt to
+    // send it (even valid-looking addresses) triggers validation.email errors.
     const chapaPayload: Parameters<typeof initializeChapaPayment>[0] = {
       amount:       String(invoice.amount),
       currency:     'ETB',
       tx_ref,
       callback_url: `${appUrl}/api/webhooks/chapa`,
       return_url:   `${appUrl}/pay/${invoiceId}?paid=1`,
-      // Only include email if it passes strict validation — empty string causes
-      // Chapa's validation.email error even when the field is "optional"
-      ...(hasValidEmail        && { email:      payerEmail }),
+      // name parts are optional — only include when present
       ...(nameParts[0]         && { first_name: nameParts[0].slice(0, 50) }),
       ...(nameParts.length > 1 && { last_name:  nameParts.slice(1).join(' ').slice(0, 50) }),
       customization: {
-        title:       chapaTitle,
-        description: chapaDesc,
+        // "Inv 2C3D41C9" = 12 chars, safe charset, always within 16 char limit
+        title:       sanitizeChapaText(`Inv ${invoiceId.slice(0, 8).toUpperCase()}`, 16),
+        description: sanitizeChapaText(projectTitle, 64),
       },
     }
 
@@ -116,6 +99,13 @@ export async function initiatePublicCheckout(
   }
 
   // ── Non-ETB → Stripe ────────────────────────────────────────────────────────
+  let payerEmail = client?.email?.trim() ?? ''
+  if (!payerEmail || !payerEmail.includes('@')) {
+    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
+    payerEmail = authUser?.user?.email?.trim() ?? ''
+  }
+  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payerEmail)
+
   let stripeCustomerId = profile?.stripe_customer_id ?? null
 
   if (!stripeCustomerId) {
