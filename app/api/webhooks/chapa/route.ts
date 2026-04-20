@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { verifyChapaWebhook } from '@/lib/chapa'
 import { createClient } from '@supabase/supabase-js'
 
 const supabaseAdmin = createClient(
@@ -14,10 +15,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Empty body' }, { status: 400 })
   }
 
-  // if (!verifyChapaWebhook(body, signature)) {
-  //   console.error('[chapa webhook] invalid signature')
-  //   return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
-  // }
+  if (!verifyChapaWebhook(body, signature)) {
+    console.error('[chapa webhook] invalid signature')
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
+  }
 
   let payload: Record<string, unknown>
   try {

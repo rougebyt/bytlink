@@ -5,7 +5,6 @@ import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { stripe } from '@/lib/stripe'
 import { initializeChapaPayment } from '@/lib/chapa'
-import { getPayerCountry, isEthiopian } from '@/lib/geo'
 import { generateToken } from '@/lib/utils'
 import type { ActionResult, CheckoutResult } from '@/types'
 
@@ -14,16 +13,32 @@ const supabaseAdmin = createAdminClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
+/**
+ * Build app base URL from request headers — never trust env var alone.
+ * NEXT_PUBLIC_APP_URL being empty/missing caused "Invalid URL: An explicit
+ * scheme must be provided" on every checkout attempt.
+ */
 async function getAppUrl(): Promise<string> {
   const fromEnv = process.env.NEXT_PUBLIC_APP_URL?.trim()
-  if (fromEnv && (fromEnv.startsWith('http://') || fromEnv.startsWith('https://'))) {
+  if (fromEnv?.startsWith('http://') || fromEnv?.startsWith('https://')) {
     return fromEnv
   }
-  const hdrs = await headers()
-  const host = hdrs.get('x-forwarded-host') ?? hdrs.get('host') ?? 'localhost:3000'
+  const hdrs  = await headers()
+  const host  = hdrs.get('x-forwarded-host') ?? hdrs.get('host') ?? 'localhost:3000'
   const proto = hdrs.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
   return `${proto}://${host}`
 }
+
+// ─── Routing rule ─────────────────────────────────────────────────────────────
+//
+//  invoice.currency === 'ETB'  →  Chapa
+//    Chapa handles ETB natively. It also accepts international Visa/Mastercard,
+//    so ETB invoices can be paid by anyone worldwide via Chapa.
+//
+//  invoice.currency !== 'ETB'  →  Stripe
+//    All other Stripe-supported currencies (USD, EUR, GBP, CAD, AUD, …).
+//
+//  Payer location is irrelevant — the invoice currency decides routing entirely.
 
 export async function initiatePublicCheckout(
   invoiceId: string
@@ -35,7 +50,7 @@ export async function initiatePublicCheckout(
       id, amount, currency, status, user_id,
       project:projects(
         id, title,
-        client:clients(id, name, phone)
+        client:clients(id, name, email)
       )
     `)
     .eq('id', invoiceId)
@@ -44,31 +59,49 @@ export async function initiatePublicCheckout(
   if (invErr || !invoice) return { error: 'Invoice not found' }
   if (invoice.status === 'paid') return { error: 'This invoice has already been paid' }
 
-  const appUrl = await getAppUrl()
-  const client = (invoice.project as any)?.client
+  const { data: profile } = await supabaseAdmin
+    .from('profiles')
+    .select('stripe_customer_id, full_name')
+    .eq('id', invoice.user_id)
+    .single()
+
+  const appUrl       = await getAppUrl()
+  const currency     = (invoice.currency ?? 'USD').toUpperCase()
+  const client       = (invoice.project as any)?.client
   const projectTitle = (invoice.project as any)?.title ?? 'Project'
+  const clientName   = client?.name?.trim() || profile?.full_name || 'Client'
 
-  const payerCountry = await getPayerCountry()
+  // Try to get an email — optional for both gateways but good to have
+  let payerEmail = client?.email?.trim() ?? ''
+  if (!payerEmail || !payerEmail.includes('@')) {
+    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
+    payerEmail = authUser?.user?.email?.trim() ?? ''
+  }
+  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail)
 
-  if (isEthiopian(payerCountry)) {
-    const tx_ref = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
+  // ── ETB → Chapa ─────────────────────────────────────────────────────────────
+  if (currency === 'ETB') {
+    const tx_ref    = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
+    const nameParts = clientName.trim().split(/\s+/)
 
-    // Use client's phone if available, else fallback to a test Ethiopian number
-    let phone_number = client?.phone?.trim()
-    if (!phone_number) {
-      phone_number = '251911234567'   // ← Change this to a real test number
+    const chapaPayload: Parameters<typeof initializeChapaPayment>[0] = {
+      amount:       String(invoice.amount),
+      currency:     'ETB',
+      tx_ref,
+      callback_url: `${appUrl}/api/webhooks/chapa`,
+      return_url:   `${appUrl}/pay/${invoiceId}?paid=1`,
+      // Only include optional fields when we actually have values
+      ...(hasValidEmail        && { email:      payerEmail }),
+      ...(nameParts[0]         && { first_name: nameParts[0] }),
+      ...(nameParts.length > 1 && { last_name:  nameParts.slice(1).join(' ') }),
+      customization: {
+        title:       `Invoice — ${projectTitle}`,
+        description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
+      },
     }
 
     try {
-      const chapaRes = await initializeChapaPayment({
-        amount:       String(invoice.amount),
-        currency:     'ETB',
-        phone_number,                    // ← Using phone_number as in your doc example
-        tx_ref,
-        callback_url: `${appUrl}/api/webhooks/chapa`,
-        return_url:   `${appUrl}/pay/${invoiceId}?paid=1`,
-        // Do NOT send email, first_name, last_name, or customization for now
-      })
+      const chapaRes = await initializeChapaPayment(chapaPayload)
 
       await supabaseAdmin
         .from('invoices')
@@ -77,24 +110,18 @@ export async function initiatePublicCheckout(
 
       return { data: { url: chapaRes.data.checkout_url } }
     } catch (err: any) {
-      console.error('Chapa Error Details:', err.message)
-      return { error: `Chapa init failed: ${err.message}` }
+      console.error('[chapa] init failed:', err.message)
+      return { error: err.message ?? 'Chapa checkout failed' }
     }
   }
 
-  // Stripe fallback (for non-Ethiopian or when Chapa fails)
-  const { data: profile } = await supabaseAdmin
-    .from('profiles')
-    .select('stripe_customer_id')
-    .eq('id', invoice.user_id)
-    .single()
-
+  // ── Non-ETB → Stripe ────────────────────────────────────────────────────────
   let stripeCustomerId = profile?.stripe_customer_id ?? null
-  const clientName = client?.name?.trim() || 'Client'
 
   if (!stripeCustomerId) {
     const customer = await stripe.customers.create({
-      name: clientName,
+      ...(hasValidEmail && { email: payerEmail }),
+      name:     clientName,
       metadata: { supabase_user_id: invoice.user_id },
     })
     stripeCustomerId = customer.id
@@ -105,27 +132,31 @@ export async function initiatePublicCheckout(
   }
 
   const amountCents = Math.round(Number(invoice.amount) * 100)
-  const currency = (invoice.currency ?? 'USD').toLowerCase()
 
   try {
     const session = await stripe.checkout.sessions.create({
-      customer: stripeCustomerId,
+      customer:             stripeCustomerId,
       payment_method_types: ['card'],
-      mode: 'payment',
-      line_items: [{
-        quantity: 1,
-        price_data: {
-          currency,
-          unit_amount: amountCents,
-          product_data: {
-            name: `Invoice — ${projectTitle}`,
-            description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
+      mode:                 'payment',
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency:    currency.toLowerCase(),
+            unit_amount: amountCents,
+            product_data: {
+              name:        `Invoice — ${projectTitle}`,
+              description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
+            },
           },
         },
-      }],
+      ],
       success_url: `${appUrl}/pay/${invoiceId}?paid=1`,
-      cancel_url: `${appUrl}/pay/${invoiceId}`,
-      metadata: { invoice_id: invoiceId, user_id: invoice.user_id },
+      cancel_url:  `${appUrl}/pay/${invoiceId}`,
+      metadata: {
+        invoice_id: invoiceId,
+        user_id:    invoice.user_id,
+      },
     })
 
     await supabaseAdmin
@@ -135,11 +166,13 @@ export async function initiatePublicCheckout(
 
     return { data: { url: session.url! } }
   } catch (err: any) {
-    return { error: `Stripe checkout failed: ${err.message}` }
+    console.error('[stripe] checkout failed:', err.message)
+    return { error: err.message ?? 'Stripe checkout failed' }
   }
 }
 
-// Customer Portal remains unchanged
+// ─── Stripe Customer Portal ────────────────────────────────────────────────────
+
 export async function createCustomerPortalSession(): Promise<ActionResult<CheckoutResult>> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -159,7 +192,7 @@ export async function createCustomerPortalSession(): Promise<ActionResult<Checko
 
   try {
     const session = await stripe.billingPortal.sessions.create({
-      customer: profile.stripe_customer_id,
+      customer:   profile.stripe_customer_id,
       return_url: `${appUrl}/settings`,
     })
     return { data: { url: session.url } }

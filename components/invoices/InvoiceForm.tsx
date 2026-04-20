@@ -3,37 +3,30 @@
 import { useState, useEffect } from 'react'
 import type { Invoice, Project } from '@/types'
 
-// Currencies supported by both Stripe and Chapa
-const CURRENCIES = [
-  { code: 'USD', label: 'USD — US Dollar'        },
-  { code: 'EUR', label: 'EUR — Euro'              },
-  { code: 'GBP', label: 'GBP — British Pound'    },
-  { code: 'CAD', label: 'CAD — Canadian Dollar'  },
-  { code: 'AUD', label: 'AUD — Australian Dollar'},
-  { code: 'ETB', label: 'ETB — Ethiopian Birr'   },
-  { code: 'NGN', label: 'NGN — Nigerian Naira'   },
-  { code: 'KES', label: 'KES — Kenyan Shilling'  },
-  { code: 'GHS', label: 'GHS — Ghanaian Cedi'    },
-  { code: 'ZAR', label: 'ZAR — South African Rand'},
+// ETB is handled by Chapa. Everything else is handled by Stripe.
+// This list is the intersection of Stripe-supported currencies we want to expose,
+// plus ETB. Do NOT add currencies Stripe doesn't support — they will error at checkout.
+// Full Stripe currency list: https://stripe.com/docs/currencies
+const CURRENCIES: { code: string; label: string }[] = [
+  { code: 'USD', label: 'USD — US Dollar'          },
+  { code: 'EUR', label: 'EUR — Euro'                },
+  { code: 'GBP', label: 'GBP — British Pound'      },
+  { code: 'CAD', label: 'CAD — Canadian Dollar'    },
+  { code: 'AUD', label: 'AUD — Australian Dollar'  },
+  { code: 'CHF', label: 'CHF — Swiss Franc'        },
+  { code: 'JPY', label: 'JPY — Japanese Yen'       },
+  { code: 'SEK', label: 'SEK — Swedish Krona'      },
+  { code: 'NOK', label: 'NOK — Norwegian Krone'    },
+  { code: 'DKK', label: 'DKK — Danish Krone'       },
+  { code: 'SGD', label: 'SGD — Singapore Dollar'   },
+  { code: 'AED', label: 'AED — UAE Dirham'         },
+  { code: 'SAR', label: 'SAR — Saudi Riyal'        },
+  { code: 'KES', label: 'KES — Kenyan Shilling'    },
+  { code: 'GHS', label: 'GHS — Ghanaian Cedi'      },
+  { code: 'ZAR', label: 'ZAR — South African Rand' },
+  { code: 'NGN', label: 'NGN — Nigerian Naira'     },
+  { code: 'ETB', label: 'ETB — Ethiopian Birr'     }, // → Chapa
 ]
-
-// Map browser timezone → sensible default currency.
-// Falls back to USD for anything unrecognised.
-function getDefaultCurrency(): string {
-  try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''
-    if (tz.startsWith('Africa/Addis') || tz === 'Africa/Asmara') return 'ETB'
-    if (tz.startsWith('Africa/Lagos') || tz.startsWith('Africa/Abuja'))  return 'NGN'
-    if (tz.startsWith('Africa/Nairobi'))  return 'KES'
-    if (tz.startsWith('Africa/Accra'))    return 'GHS'
-    if (tz.startsWith('Africa/Johannesburg') || tz.startsWith('Africa/Harare')) return 'ZAR'
-    if (tz.startsWith('Europe/'))         return 'EUR'
-    if (tz.startsWith('America/Toronto') || tz.startsWith('America/Vancouver')) return 'CAD'
-    if (tz.startsWith('Australia/'))      return 'AUD'
-    if (tz.startsWith('Europe/London'))   return 'GBP'
-  } catch {}
-  return 'USD'
-}
 
 interface FormData {
   project_id: string
@@ -55,7 +48,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
   const [form, setForm] = useState<FormData>({
     project_id: initialData?.project_id ?? '',
     amount:     initialData?.amount     ? String(initialData.amount) : '',
-    currency:   initialData?.currency   ?? getDefaultCurrency(),
+    currency:   initialData?.currency   ?? 'USD',
     due_date:   initialData?.due_date   ? initialData.due_date.slice(0, 10) : '',
   })
   const [touched, setTouched] = useState<Partial<Record<keyof FormData, boolean>>>({})
@@ -66,7 +59,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
       setForm({
         project_id: initialData.project_id ?? '',
         amount:     initialData.amount ? String(initialData.amount) : '',
-        currency:   initialData.currency ?? getDefaultCurrency(),
+        currency:   initialData.currency ?? 'USD',
         due_date:   initialData.due_date ? initialData.due_date.slice(0, 10) : '',
       })
     }
@@ -96,6 +89,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
   const amountError  = touched.amount && (!form.amount || Number(form.amount) <= 0)
     ? 'Enter a valid amount' : null
   const today = new Date().toISOString().slice(0, 10)
+  const isETB = form.currency === 'ETB'
 
   return (
     <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -151,7 +145,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
           />
         </Field>
 
-        <Field label="Currency" style={{ width: 130 }}>
+        <Field label="Currency" style={{ width: 120 }}>
           <select
             value={form.currency}
             onChange={e => setForm(f => ({ ...f, currency: e.target.value }))}
@@ -169,21 +163,31 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
               </option>
             ))}
           </select>
-          <p style={{ fontSize: 11, color: 'var(--muted2)', margin: '4px 0 0' }}>
-            {CURRENCIES.find(c => c.code === form.currency)?.label.split('—')[1]?.trim()}
-          </p>
         </Field>
       </div>
 
-      {/* ETB hint */}
-      {form.currency === 'ETB' && (
+      {/* Currency full name hint */}
+      <p style={{ fontSize: 11.5, color: 'var(--muted2)', margin: '-8px 0 0' }}>
+        {CURRENCIES.find(c => c.code === form.currency)?.label}
+      </p>
+
+      {/* Gateway notice */}
+      {isETB ? (
         <div style={{
           background: 'var(--blue-dim)', border: '1px solid rgba(78,141,240,0.25)',
           borderRadius: 'var(--r)', padding: '8px 12px',
           fontSize: 12, color: 'var(--blue)',
         }}>
-          Ethiopian Birr invoices will be processed via Chapa for payers in Ethiopia,
-          or Stripe (card) for international payers.
+          ETB invoices are processed via <strong>Chapa</strong> — accepts Ethiopian payment methods
+          and international Visa/Mastercard.
+        </div>
+      ) : (
+        <div style={{
+          background: 'var(--bg3)', border: '1px solid var(--border)',
+          borderRadius: 'var(--r)', padding: '8px 12px',
+          fontSize: 12, color: 'var(--muted2)',
+        }}>
+          Non-ETB invoices are processed via <strong style={{ color: 'var(--muted)' }}>Stripe</strong>.
         </div>
       )}
 

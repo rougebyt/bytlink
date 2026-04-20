@@ -23,24 +23,17 @@ interface Props {
   projects: Project[]
 }
 
-/**
- * Group invoice amounts by currency and return formatted strings.
- * We NEVER sum across different currencies — that would be meaningless.
- * Each currency is shown on its own line.
- */
-function summariseByCurrency(
-  invoices: Invoice[],
-  statusFilter: (inv: Invoice) => boolean
-): string {
-  const totals: Record<string, number> = {}
+// Group totals by currency. NEVER sums across different currencies.
+function perCurrencyTotals(invoices: Invoice[], predicate: (inv: Invoice) => boolean): string[] {
+  const map: Record<string, number> = {}
   for (const inv of invoices) {
-    if (!statusFilter(inv)) continue
+    if (!predicate(inv)) continue
     const cur = (inv.currency ?? 'USD').toUpperCase()
-    totals[cur] = (totals[cur] ?? 0) + Number(inv.amount)
+    map[cur] = (map[cur] ?? 0) + Number(inv.amount)
   }
-  const entries = Object.entries(totals)
-  if (entries.length === 0) return formatCurrency(0)
-  return entries.map(([cur, amt]) => formatCurrency(amt, cur)).join(' + ')
+  const entries = Object.entries(map)
+  if (entries.length === 0) return [formatCurrency(0)]
+  return entries.map(([cur, amt]) => formatCurrency(amt, cur))
 }
 
 export function InvoicesPageClient({ initialInvoices, projects }: Props) {
@@ -61,22 +54,13 @@ export function InvoicesPageClient({ initialInvoices, projects }: Props) {
     return invoices.filter(inv => inv.status === filter)
   }, [invoices, filter])
 
-  // Per-currency summaries — never cross-currency sums
-  const outstandingStr = useMemo(
-    () => summariseByCurrency(invoices, i => i.status !== 'paid'),
-    [invoices]
-  )
-  const collectedStr = useMemo(
-    () => summariseByCurrency(invoices, i => i.status === 'paid'),
-    [invoices]
-  )
+  const outstandingLines = useMemo(() => perCurrencyTotals(invoices, i => i.status !== 'paid'), [invoices])
+  const collectedLines   = useMemo(() => perCurrencyTotals(invoices, i => i.status === 'paid'),  [invoices])
 
-  // Whether invoices span multiple currencies (to show a note)
   const currencies = useMemo(
     () => [...new Set(invoices.map(i => (i.currency ?? 'USD').toUpperCase()))],
     [invoices]
   )
-  const isMultiCurrency = currencies.length > 1
 
   function handleCreate(data: Pick<Invoice, 'project_id' | 'amount' | 'currency' | 'due_date'>) {
     startTransition(async () => {
@@ -106,10 +90,8 @@ export function InvoicesPageClient({ initialInvoices, projects }: Props) {
           <h2 style={{ fontSize: 20, fontWeight: 600, color: 'var(--text)', margin: 0 }}>Invoices</h2>
           <p style={{ fontSize: 13, color: 'var(--muted)', margin: '4px 0 0' }}>
             {invoices.length} invoice{invoices.length !== 1 ? 's' : ''}
-            {isMultiCurrency && (
-              <span style={{ marginLeft: 8, color: 'var(--muted2)' }}>
-                · {currencies.join(', ')}
-              </span>
+            {currencies.length > 1 && (
+              <span style={{ marginLeft: 8, color: 'var(--muted2)' }}>· {currencies.join(', ')}</span>
             )}
           </p>
         </div>
@@ -126,26 +108,16 @@ export function InvoicesPageClient({ initialInvoices, projects }: Props) {
         </button>
       </div>
 
-      {/* Stats — per currency, never cross-currency totals */}
+      {/* Per-currency stats */}
       {invoices.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12, marginBottom: 20 }}>
-          <StatCard
-            label="Outstanding"
-            value={outstandingStr}
-            color="var(--amber)"
-            note={isMultiCurrency ? 'across currencies' : undefined}
-          />
-          <StatCard
-            label="Collected"
-            value={collectedStr}
-            color="var(--green)"
-            note={isMultiCurrency ? 'across currencies' : undefined}
-          />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12, marginBottom: 16 }}>
+          <StatCard label="Outstanding" lines={outstandingLines} color="var(--amber)" />
+          <StatCard label="Collected"   lines={collectedLines}   color="var(--green)" />
         </div>
       )}
 
       {/* Multi-currency notice */}
-      {isMultiCurrency && invoices.length > 0 && (
+      {currencies.length > 1 && invoices.length > 0 && (
         <div style={{
           background: 'var(--bg2)', border: '1px solid var(--border)',
           borderRadius: 'var(--r)', padding: '9px 14px',
@@ -153,8 +125,7 @@ export function InvoicesPageClient({ initialInvoices, projects }: Props) {
           display: 'flex', alignItems: 'center', gap: 8,
         }}>
           <span style={{ color: 'var(--amber)' }}>◈</span>
-          You have invoices in multiple currencies ({currencies.join(', ')}).
-          Amounts are shown separately per currency — no cross-currency conversion is applied.
+          Invoices in {currencies.length} currencies ({currencies.join(', ')}) — amounts shown per currency, no conversion applied.
         </div>
       )}
 
@@ -244,32 +215,27 @@ export function InvoicesPageClient({ initialInvoices, projects }: Props) {
   )
 }
 
-function StatCard({
-  label, value, color, note,
-}: {
-  label: string
-  value: string
-  color?: string
-  note?: string
-}) {
+function StatCard({ label, lines, color }: { label: string; lines: string[]; color?: string }) {
   return (
     <div style={{
       background: 'var(--bg2)', border: '1px solid var(--border)',
       borderRadius: 'var(--r2)', padding: '14px 18px',
     }}>
-      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--muted)', marginBottom: 6 }}>
+      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--muted)', marginBottom: 8 }}>
         {label}
       </div>
-      <div style={{
-        fontSize: value.includes('+') ? 14 : 20,
-        fontWeight: 600, color: color ?? 'var(--text)',
-        lineHeight: 1.4, wordBreak: 'break-word',
-      }}>
-        {value}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        {lines.map((line, i) => (
+          <div key={i} style={{
+            fontSize: lines.length > 1 ? 14 : 20,
+            fontWeight: 600,
+            color: color ?? 'var(--text)',
+            lineHeight: 1.4,
+          }}>
+            {line}
+          </div>
+        ))}
       </div>
-      {note && (
-        <div style={{ fontSize: 10.5, color: 'var(--muted2)', marginTop: 4 }}>{note}</div>
-      )}
     </div>
   )
 }
