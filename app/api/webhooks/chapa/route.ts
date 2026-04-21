@@ -7,26 +7,33 @@ const supabaseAdmin = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
-// ── GET: Chapa's dashboard sends a GET to verify the URL is reachable ─────────
-// Without this, you get 405 Method Not Allowed in the dashboard health check.
 export async function GET() {
   return NextResponse.json({ ok: true })
 }
 
-// ── POST: actual webhook events from Chapa ────────────────────────────────────
 export async function POST(req: NextRequest) {
-  const body = await req.text()
+  // Read the raw body as an ArrayBuffer first, then decode —
+  // this guarantees the exact bytes Chapa signed are what we hash.
+  const arrayBuffer = await req.arrayBuffer()
+  const body = new TextDecoder('utf-8').decode(arrayBuffer)
 
   if (!body) {
     return NextResponse.json({ error: 'Empty body' }, { status: 400 })
   }
 
-  // Chapa sends the signature as "Chapa-Signature" (case may vary by environment)
   const signature =
     req.headers.get('Chapa-Signature') ??
     req.headers.get('chapa-signature') ??
     req.headers.get('x-chapa-signature') ??
     ''
+
+  // ── Debug block: log what we're actually receiving ──────────────────────────
+  // Remove this after you've confirmed the fix is working.
+  console.log('[chapa webhook] headers:', JSON.stringify(Object.fromEntries(req.headers)))
+  console.log('[chapa webhook] signature header:', signature)
+  console.log('[chapa webhook] CHAPA_WEBHOOK_SECRET set:', !!process.env.CHAPA_WEBHOOK_SECRET)
+  console.log('[chapa webhook] body (first 200 chars):', body.slice(0, 200))
+  // ────────────────────────────────────────────────────────────────────────────
 
   if (!verifyChapaWebhook(body, signature)) {
     console.error('[chapa webhook] signature verification failed')
@@ -40,17 +47,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  // Log every event for debugging
   await supabaseAdmin.from('webhook_logs').insert({
-    provider:   'chapa',
+    provider: 'chapa',
     event_type: String(payload.event ?? 'unknown'),
     payload,
   })
 
-  // Handle successful payment: event = "charge.success", status = "success"
-  const event  = String(payload.event  ?? '')
+  const event = String(payload.event ?? '')
   const status = String(payload.status ?? '')
-  const txRef  = String(payload.tx_ref ?? payload.trx_ref ?? '')
+  const txRef = String(payload.tx_ref ?? payload.trx_ref ?? '')
 
   if ((event === 'charge.success' || status === 'success') && txRef) {
     const { data: invoice, error: findErr } = await supabaseAdmin
@@ -61,11 +66,9 @@ export async function POST(req: NextRequest) {
 
     if (findErr || !invoice) {
       console.error('[chapa webhook] invoice not found for tx_ref:', txRef)
-      // Still return 200 — don't make Chapa retry a tx_ref we don't know about
       return NextResponse.json({ received: true })
     }
 
-    // Idempotency — don't double-update an already paid invoice
     if (invoice.status === 'paid') {
       return NextResponse.json({ received: true })
     }
@@ -81,15 +84,15 @@ export async function POST(req: NextRequest) {
     }
 
     await supabaseAdmin.from('activity_log').insert({
-      user_id:     invoice.user_id,
+      user_id: invoice.user_id,
       entity_type: 'invoice',
-      entity_id:   invoice.id,
-      action:      'paid',
+      entity_id: invoice.id,
+      action: 'paid',
       meta: {
-        provider:  'chapa',
-        tx_ref:    txRef,
-        amount:    invoice.amount,
-        currency:  invoice.currency,
+        provider: 'chapa',
+        tx_ref: txRef,
+        amount: invoice.amount,
+        currency: invoice.currency,
         reference: payload.reference ?? null,
       },
     })
