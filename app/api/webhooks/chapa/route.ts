@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyChapaWebhook } from '@/lib/chapa'
+import { createHmac } from 'crypto'
 import { createClient } from '@supabase/supabase-js'
 
 const supabaseAdmin = createClient(
@@ -7,13 +7,26 @@ const supabaseAdmin = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
+function verifyChapaWebhook(payload: string, signatures: string[]): boolean {
+  const secret = process.env.CHAPA_WEBHOOK_SECRET
+  if (!secret) {
+    console.warn('[chapa webhook] CHAPA_WEBHOOK_SECRET not set — skipping verification')
+    return true
+  }
+
+  const expected = createHmac('sha256', secret).update(payload).digest('hex')
+  console.log('[chapa webhook] expected HMAC:', expected)
+  console.log('[chapa webhook] received signatures:', signatures)
+
+  // Accept if ANY of the provided signature headers matches
+  return signatures.some(sig => sig === expected)
+}
+
 export async function GET() {
   return NextResponse.json({ ok: true })
 }
 
 export async function POST(req: NextRequest) {
-  // Read the raw body as an ArrayBuffer first, then decode —
-  // this guarantees the exact bytes Chapa signed are what we hash.
   const arrayBuffer = await req.arrayBuffer()
   const body = new TextDecoder('utf-8').decode(arrayBuffer)
 
@@ -21,21 +34,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Empty body' }, { status: 400 })
   }
 
-  const signature =
-    req.headers.get('Chapa-Signature') ??
-    req.headers.get('chapa-signature') ??
-    req.headers.get('x-chapa-signature') ??
-    ''
+  // Chapa inconsistently sends either 'chapa-signature' or 'x-chapa-signature'
+  // depending on environment. Collect both and accept whichever one matches.
+  const signatures = [
+    req.headers.get('chapa-signature'),
+    req.headers.get('x-chapa-signature'),
+  ].filter((s): s is string => !!s)
 
-  // ── Debug block: log what we're actually receiving ──────────────────────────
-  // Remove this after you've confirmed the fix is working.
-  console.log('[chapa webhook] headers:', JSON.stringify(Object.fromEntries(req.headers)))
-  console.log('[chapa webhook] signature header:', signature)
-  console.log('[chapa webhook] CHAPA_WEBHOOK_SECRET set:', !!process.env.CHAPA_WEBHOOK_SECRET)
-  console.log('[chapa webhook] body (first 200 chars):', body.slice(0, 200))
-  // ────────────────────────────────────────────────────────────────────────────
-
-  if (!verifyChapaWebhook(body, signature)) {
+  if (!verifyChapaWebhook(body, signatures)) {
     console.error('[chapa webhook] signature verification failed')
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
   }
