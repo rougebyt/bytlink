@@ -1,26 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createHmac } from 'crypto'
+import { verifyChapaWebhook } from '@/lib/chapa'
 import { createClient } from '@supabase/supabase-js'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
-
-function verifyChapaWebhook(payload: string, signatures: string[]): boolean {
-  const secret = process.env.CHAPA_WEBHOOK_SECRET
-  if (!secret) {
-    console.warn('[chapa webhook] CHAPA_WEBHOOK_SECRET not set — skipping verification')
-    return true
-  }
-
-  const expected = createHmac('sha256', secret).update(payload).digest('hex')
-  console.log('[chapa webhook] expected HMAC:', expected)
-  console.log('[chapa webhook] received signatures:', signatures)
-
-  // Accept if ANY of the provided signature headers matches
-  return signatures.some(sig => sig === expected)
-}
 
 export async function GET() {
   return NextResponse.json({ ok: true })
@@ -34,14 +19,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Empty body' }, { status: 400 })
   }
 
-  // Chapa inconsistently sends either 'chapa-signature' or 'x-chapa-signature'
-  // depending on environment. Collect both and accept whichever one matches.
-  const signatures = [
-    req.headers.get('chapa-signature'),
-    req.headers.get('x-chapa-signature'),
-  ].filter((s): s is string => !!s)
+  // Chapa signs with x-chapa-signature (not chapa-signature)
+  const signature = req.headers.get('x-chapa-signature') ?? ''
 
-  if (!verifyChapaWebhook(body, signatures)) {
+  if (!verifyChapaWebhook(body, signature)) {
     console.error('[chapa webhook] signature verification failed')
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
   }
