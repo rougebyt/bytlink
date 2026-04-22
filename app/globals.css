@@ -1,97 +1,161 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
-@layer base {
-  :root {
-    /* ── Brand ── */
-    --cyan:        #00d4aa;
-    --cyan-dark:   #00b894;
-    --cyan-dim:    rgba(0, 212, 170, 0.12);
-    --cyan-glow:   rgba(0, 212, 170, 0.06);
+/* ─── Design tokens ────────────────────────────────────────────────────────── */
+:root {
+  /* Backgrounds */
+  --bg:      #0d0f14;
+  --bg2:     #141720;
+  --bg3:     #1b1f2e;
+  --bg4:     #222637;
 
-    /* ── Surfaces ── */
-    --bg:          #0d0f12;
-    --bg2:         #13161b;
-    --bg3:         #1a1e26;
-    --bg4:         #222730;
+  /* Text */
+  --text:    #e8eaf0;
+  --muted:   #7a8394;
+  --muted2:  #4e5668;
 
-    /* ── Text ── */
-    --text:        #f0f2f5;
-    --muted:       #7a8394;
-    --muted2:      #4e5563;
+  /* Borders */
+  --border:  rgba(255, 255, 255, 0.06);
+  --border2: rgba(255, 255, 255, 0.12);
 
-    /* ── Borders ── */
-    --border:      rgba(255, 255, 255, 0.07);
-    --border2:     rgba(255, 255, 255, 0.12);
+  /* Brand */
+  --cyan:    #00d4aa;
 
-    /* ── Semantic ── */
-    --blue:        #4e8df0;
-    --blue-dim:    rgba(78, 141, 240, 0.12);
-    --amber:       #f5a623;
-    --amber-dim:   rgba(245, 166, 35, 0.12);
-    --red:         #e05c5c;
-    --red-dim:     rgba(224, 92, 92, 0.12);
-    --green:       #52d68a;
-    --green-dim:   rgba(82, 214, 138, 0.12);
-    --purple:      #a78bfa;
-    --purple-dim:  rgba(167, 139, 250, 0.12);
+  /* Semantic colours */
+  --green:      #52d68a;
+  --green-dim:  rgba(82, 214, 138, 0.12);
+  --blue:       #4e8df0;
+  --blue-dim:   rgba(78, 141, 240, 0.12);
+  --amber:      #f5a623;
+  --amber-dim:  rgba(245, 166, 35, 0.12);
+  --red:        #e05c5c;
+  --red-dim:    rgba(224, 92, 92, 0.12);
+  --purple:     #a78bfa;
+  --purple-dim: rgba(167, 139, 250, 0.12);
 
-    /* ── Fonts ── */
-    --font-sans:   'DM Sans', system-ui, sans-serif;
-    --font-mono:   'DM Mono', 'Fira Code', monospace;
+  /* Shape */
+  --r:  8px;
+  --r2: 12px;
+}
 
-    /* ── Radius ── */
-    --r:           8px;
-    --r2:          12px;
-    --r3:          16px;
+/* ─── Reset & base ─────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ─── Scrollbar (Webkit) ───────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--bg4);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--muted2); }
+
+/* ─── Global focus ring ────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ─── Links ────────────────────────────────────────────────────────────────── */
+a { color: inherit; }
+
+/* ─── Smooth transitions on interactive elements ───────────────────────────── */
+button, a {
+  transition: opacity 0.15s, color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+/* ─── Glassmorphism card helper ─────────────────────────────────────────────── */
+.glass-card {
+  background: rgba(20, 23, 32, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border2);
+  border-radius: var(--r2);
+}
+
+/* ─── Recharts fixes ────────────────────────────────────────────────────────── */
+.recharts-cartesian-grid-horizontal line { stroke: var(--border) !important; }
+.recharts-surface { overflow: visible; }
+.recharts-legend-item-text { color: var(--muted) !important; font-size: 12px !important; }
+
+/* ─── Mobile responsive utilities ──────────────────────────────────────────── */
+@media (max-width: 768px) {
+  /* Sidebar collapses to bottom nav on mobile — handled in Sidebar.tsx */
+  .dashboard-layout-content {
+    padding: 16px !important;
+  }
+
+  /* Stat grid goes 2-column */
+  .stat-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  /* Analytics top row stacks */
+  .analytics-top-row {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Kanban stacks vertically */
+  .kanban-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Project client-detail stats row */
+  .client-stats-row {
+    grid-template-columns: repeat(3, 1fr) !important;
+  }
+
+  /* Invoice detail max-width */
+  .invoice-detail {
+    max-width: 100% !important;
+  }
+
+  /* Topbar adjustments */
+  .topbar-title {
+    font-size: 16px !important;
+  }
+
+  /* Table-like rows hide secondary columns */
+  .hide-mobile {
+    display: none !important;
+  }
+
+  /* Modal width */
+  .modal-box {
+    width: calc(100vw - 32px) !important;
+    max-width: 100% !important;
+    margin: 16px !important;
+  }
+
+  /* Form fields full-width */
+  .form-row-split {
+    flex-direction: column !important;
   }
 }
 
-@layer base {
-  * {
-    box-sizing: border-box;
+@media (max-width: 480px) {
+  /* Further narrow screens */
+  .stat-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px !important;
   }
-
-  html,
-  body {
-    height: 100%;
-    background-color: var(--bg);
-    color: var(--text);
-    font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
-
-  ::selection {
-    background: var(--cyan-dim);
-    color: var(--cyan);
-  }
-
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--bg4);
-    border-radius: 3px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--muted2);
-  }
-}
-
-@layer utilities {
-  .text-muted    { color: var(--muted); }
-  .text-cyan     { color: var(--cyan); }
-  .text-green    { color: var(--green); }
-  .text-amber    { color: var(--amber); }
-  .text-red      { color: var(--red); }
-  .text-blue     { color: var(--blue); }
-  .text-purple   { color: var(--purple); }
-
-  .bg-surface    { background-color: var(--bg2); }
-  .bg-surface2   { background-color: var(--bg3); }
-  .border-subtle { border-color: var(--border); }
 }

@@ -1,32 +1,60 @@
-import { redirect } from 'next/navigation'
+import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
+import { redirect } from 'next/navigation'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { Topbar } from '@/components/layout/Topbar'
+import { UserProvider } from '@/components/providers/UserProvider'
 
-export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+export const metadata: Metadata = {
+  title: 'Dashboard — BytLink',
+}
+
+export default async function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-
   if (!user) redirect('/login')
 
-  // Redirect to onboarding if country not set yet
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('country')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile?.country) redirect('/onboarding')
-
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: 'var(--bg)' }}>
-      <Sidebar />
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <Topbar />
-        <main style={{ flex: 1, overflowY: 'auto', padding: '28px' }}>
-          {children}
-        </main>
+    <UserProvider>
+      <div style={{
+        display: 'flex',
+        minHeight: '100vh',
+        background: 'var(--bg)',
+      }}>
+        {/* Sidebar — hidden on mobile via CSS */}
+        <div style={{ flexShrink: 0 }} className="sidebar-wrapper">
+          <Sidebar />
+        </div>
+
+        {/* Main */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          <Topbar />
+
+          <main
+            className="dashboard-layout-content"
+            style={{
+              flex: 1,
+              padding: '28px 32px',
+              overflowY: 'auto',
+            }}
+          >
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+
+      {/* Mobile bottom nav */}
+      <style>{`
+        @media (max-width: 768px) {
+          .sidebar-wrapper {
+            display: none;
+          }
+        }
+      `}</style>
+    </UserProvider>
   )
 }
