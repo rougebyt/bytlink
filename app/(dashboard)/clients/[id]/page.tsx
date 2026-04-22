@@ -3,8 +3,8 @@ import Link from 'next/link'
 import { getClientWithProjects } from '@/actions/clients'
 import { StatusBadge } from '@/components/projects/StatusBadge'
 import { ClientDetailActions } from '@/components/clients/ClientDetailActions'
-import { formatDate } from '@/lib/utils'
-import { getInitials } from '@/lib/utils'
+import { PortalTokenManager } from '@/components/portal/PortalTokenManager'
+import { formatDate, getInitials } from '@/lib/utils'
 import type { Project } from '@/types'
 
 export const dynamic = 'force-dynamic'
@@ -15,9 +15,10 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
   if (!result) notFound()
 
   const { client, projects } = result
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? ''
 
   const active = projects.filter(p => ['todo', 'progress', 'review'].includes(p.status))
-  const done = projects.filter(p => p.status === 'done')
+  const done   = projects.filter(p => p.status === 'done')
 
   const avatarColors = ['#00d4aa', '#4e8df0', '#a78bfa', '#f5a623', '#52d68a']
   let hash = 0
@@ -26,6 +27,11 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
 
   return (
     <div style={{ maxWidth: 900 }}>
+      {/* Hover style for project rows — no JS needed */}
+      <style>{`
+        .project-row:hover { background: var(--bg3) !important; }
+      `}</style>
+
       {/* Breadcrumb */}
       <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>
         <Link href="/clients" style={{ color: 'var(--muted)', textDecoration: 'none' }}>
@@ -61,7 +67,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
               <MetaItem icon="🏢" value={client.company} />
             )}
             {client.email && (
-              <MetaItem value={client.email} href={`mailto:${client.email}`} icon={''} />
+              <MetaItem icon="@" value={client.email} href={`mailto:${client.email}`} />
             )}
             <MetaItem icon="📅" value={`Client since ${formatDate(client.created_at)}`} />
           </div>
@@ -76,14 +82,14 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
         gap: 14, marginBottom: 24,
       }}>
         <StatCard label="Total Projects" value={projects.length} />
-        <StatCard label="Active" value={active.length} accent="var(--blue)" />
-        <StatCard label="Completed" value={done.length} accent="var(--green)" />
+        <StatCard label="Active"         value={active.length}   accent="var(--blue)" />
+        <StatCard label="Completed"      value={done.length}     accent="var(--green)" />
       </div>
 
       {/* Projects list */}
       <div style={{
         background: 'var(--bg2)', border: '1px solid var(--border)',
-        borderRadius: 'var(--r2)', overflow: 'hidden',
+        borderRadius: 'var(--r2)', overflow: 'hidden', marginBottom: 20,
       }}>
         <div style={{
           padding: '16px 20px',
@@ -109,15 +115,14 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
         ) : (
           <div>
             {projects.map((project, i) => (
-              <ProjectRow
-                key={project.id}
-                project={project}
-                last={i === projects.length - 1}
-              />
+              <ProjectRow key={project.id} project={project} last={i === projects.length - 1} />
             ))}
           </div>
         )}
       </div>
+
+      {/* Portal token management */}
+      <PortalTokenManager clientId={id} appUrl={appUrl} />
     </div>
   )
 }
@@ -126,12 +131,14 @@ function ProjectRow({ project, last }: { project: Project; last: boolean }) {
   return (
     <Link
       href={`/projects/${project.id}`}
+      className="project-row"
       style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '14px 20px',
         borderBottom: last ? 'none' : '1px solid var(--border)',
         textDecoration: 'none',
         transition: 'background 0.1s',
+        background: 'transparent',
       }}
     >
       <div>
@@ -166,7 +173,7 @@ function MetaItem({ icon, value, href }: { icon: string; value: string; href?: s
       <span>{icon}</span> {value}
     </span>
   )
-  if (href) return <Link href={href} style={{ textDecoration: 'none' }}>{content}</Link>
+  if (href) return <a href={href} style={{ textDecoration: 'none' }}>{content}</a>
   return content
 }
 
