@@ -67,8 +67,8 @@ export default async function ClientPortalPage({
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Image src="/logo.png" alt="BytLink" width={26} height={26} style={{ borderRadius: 7 }} />
-          <Image src="/logo-wordmark.png" alt="BytLink" width={70} height={18} style={{ objectFit: 'contain' }} />
+          {/* <Image src="/logo.png" alt="BytLink" width={26} height={26} style={{ borderRadius: 7 }} /> */}
+          <Image src="/logo-wordmark.png" alt="BytLink" width={120} height={30} style={{ objectFit: 'contain' }} />
         </div>
         <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
           Client portal · Read-only view
