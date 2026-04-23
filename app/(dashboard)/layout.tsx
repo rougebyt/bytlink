@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
-import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { Topbar } from '@/components/layout/Topbar'
 import { UserProvider } from '@/components/providers/UserProvider'
@@ -18,43 +18,54 @@ export default async function DashboardLayout({
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
+  // Redirect to onboarding if country not set yet (kept from original)
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('country')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile?.country) redirect('/onboarding')
+
   return (
     <UserProvider>
+      {/*
+        height: 100vh + overflow: hidden on the outer shell means the sidebar
+        and topbar never scroll out of view — only <main> scrolls independently.
+      */}
       <div style={{
         display: 'flex',
-        minHeight: '100vh',
+        height: '100vh',
+        overflow: 'hidden',
         background: 'var(--bg)',
       }}>
-        {/* Sidebar — hidden on mobile via CSS */}
-        <div style={{ flexShrink: 0 }} className="sidebar-wrapper">
-          <Sidebar />
-        </div>
+        {/* Sidebar — full height, fixed in place */}
+        <Sidebar />
 
-        {/* Main */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        {/* Right column */}
+        <div style={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          minWidth: 0,
+        }}>
+          {/* Topbar — pinned to top of right column */}
           <Topbar />
 
+          {/* Main content — this is the only thing that scrolls */}
           <main
             className="dashboard-layout-content"
             style={{
               flex: 1,
-              padding: '28px 32px',
               overflowY: 'auto',
+              padding: '28px 32px',
             }}
           >
             {children}
           </main>
         </div>
       </div>
-
-      {/* Mobile bottom nav */}
-      <style>{`
-        @media (max-width: 768px) {
-          .sidebar-wrapper {
-            display: none;
-          }
-        }
-      `}</style>
     </UserProvider>
   )
 }

@@ -2,9 +2,64 @@ import { createClient } from '@/lib/supabase/server'
 import { StatCard } from '@/components/dashboard/StatCard'
 import { DashboardAnalytics } from '@/components/dashboard/DashboardAnalytics'
 import { getDashboardAnalytics } from '@/actions/analytics'
+import { getExchangeRates } from '@/actions/exchange-rates'
 import { formatCurrency } from '@/lib/utils'
+import type { ExchangeRate } from '@/actions/exchange-rates'
 
 export const dynamic = 'force-dynamic'
+
+// Groups into { currency → total } — never sums across currencies
+function perCurrencyMap(
+  invoices: { amount: string | number; currency?: string | null }[]
+): Record<string, number> {
+  const map: Record<string, number> = {}
+  for (const inv of invoices) {
+    const cur = (inv.currency ?? 'USD').toUpperCase()
+    map[cur] = (map[cur] ?? 0) + Number(inv.amount)
+  }
+  return map
+}
+
+// Returns approx USD total, or null if any rate is missing
+function approxToUsd(
+  currencyMap: Record<string, number>,
+  rates: ExchangeRate[]
+): number | null {
+  const rateMap: Record<string, number> = {}
+  for (const r of rates) rateMap[r.currency.toUpperCase()] = r.rate_to_usd
+  let total = 0
+  for (const [cur, amount] of Object.entries(currencyMap)) {
+    if (cur === 'USD')       total += amount
+    else if (rateMap[cur])   total += amount / rateMap[cur]
+    else                     return null
+  }
+  return total
+}
+
+// Formats a currency map as a StatCard value string
+// Single currency: "$1,200"
+// Multi currency:  "$1,200  ·  ETB 45,000"
+// With approx:     "$1,200  ·  ETB 45,000\n≈ $1,560 USD"
+function formatStatValue(
+  currencyMap: Record<string, number>,
+  rates: ExchangeRate[]
+): { value: string; sublabel?: string } {
+  const entries = Object.entries(currencyMap)
+  if (entries.length === 0) return { value: formatCurrency(0) }
+
+  const perCur = entries.map(([cur, amt]) => formatCurrency(amt, cur)).join('  ·  ')
+
+  if (entries.length === 1) return { value: perCur }
+
+  // Multi-currency — try to show approx USD
+  const approx = approxToUsd(currencyMap, rates)
+  return {
+    value: perCur,
+    sublabel: approx !== null
+      ? `≈ ${formatCurrency(approx, 'USD')} approx. USD`
+      : 'per currency · no conversion',
+  }
+}
 
 export default async function DashboardPage() {
   const supabase = await createClient()
@@ -17,19 +72,33 @@ export default async function DashboardPage() {
     { data: paidInvoices },
     analytics,
     { data: profile },
+    exchangeRates,
   ] = await Promise.all([
-    supabase.from('clients').select('*', { count: 'exact', head: true }).eq('user_id', user!.id),
-    supabase.from('projects').select('*', { count: 'exact', head: true })
-      .eq('user_id', user!.id).in('status', ['todo', 'progress', 'review']),
-    supabase.from('invoices').select('amount, currency').eq('user_id', user!.id).in('status', ['pending', 'overdue']),
-    supabase.from('invoices').select('amount, currency').eq('user_id', user!.id).eq('status', 'paid'),
+    supabase.from('clients')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user!.id),
+    supabase.from('projects')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user!.id)
+      .in('status', ['todo', 'progress', 'review']),
+    supabase.from('invoices')
+      .select('amount, currency')
+      .eq('user_id', user!.id)
+      .in('status', ['pending', 'overdue']),
+    supabase.from('invoices')
+      .select('amount, currency')
+      .eq('user_id', user!.id)
+      .eq('status', 'paid'),
     getDashboardAnalytics(),
-    supabase.from('profiles').select('full_name').eq('id', user!.id).single(),
+    supabase.from('profiles').select('full_name, plan').eq('id', user!.id).single(),
+    getExchangeRates(),
   ])
 
-  // For stat cards, we still show a simple sum in the primary currency or USD
-  const unpaidTotal = unpaidInvoices?.reduce((sum, inv) => sum + Number(inv.amount), 0) ?? 0
-  const totalEarned = paidInvoices?.reduce((sum, inv) => sum + Number(inv.amount), 0) ?? 0
+  const unpaidMap   = perCurrencyMap(unpaidInvoices ?? [])
+  const collectedMap = perCurrencyMap(paidInvoices ?? [])
+
+  const unpaidStat    = formatStatValue(unpaidMap, exchangeRates)
+  const collectedStat = formatStatValue(collectedMap, exchangeRates)
 
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
@@ -48,17 +117,35 @@ export default async function DashboardPage() {
       </div>
 
       {/* Stat cards */}
-      <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-        gap: 16, marginBottom: 28,
+      <div className="stat-grid" style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+        gap: 16,
+        marginBottom: 28,
       }}>
-        <StatCard label="Total Clients"    value={totalClients ?? 0} />
-        <StatCard label="Active Projects"  value={activeProjects ?? 0} />
-        <StatCard label="Unpaid Invoices"  value={formatCurrency(unpaidTotal)} accent="var(--amber)" />
-        <StatCard label="Total Earned"     value={formatCurrency(totalEarned)} accent="var(--cyan)" />
+        <StatCard
+          label="Total Clients"
+          value={totalClients ?? 0}
+        />
+        <StatCard
+          label="Active Projects"
+          value={activeProjects ?? 0}
+        />
+        <StatCard
+          label="Outstanding"
+          value={unpaidStat.value}
+          accent="var(--amber)"
+          sublabel={unpaidStat.sublabel}
+        />
+        <StatCard
+          label="Collected"
+          value={collectedStat.value}
+          accent="var(--green)"
+          sublabel={collectedStat.sublabel}
+        />
       </div>
 
-      {/* Client-side analytics (charts + activity feed) */}
+      {/* Charts + activity feed */}
       <DashboardAnalytics
         revenuePerCurrency={analytics.revenuePerCurrency}
         projectStats={analytics.projectStats}
