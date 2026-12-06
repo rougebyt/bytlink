@@ -2,15 +2,9 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { createClient as createAdminClient } from '@supabase/supabase-js'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { generateToken } from '@/lib/utils'
 import type { PortalToken, ActionResult } from '@/types'
-
-// Service role for public portal reads (no user session on client side)
-const supabaseAdmin = createAdminClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 // ─── Token management (authenticated — freelancer only) ───────────────────────
 
@@ -121,6 +115,7 @@ export interface PortalData {
 export async function getPortalData(
   token: string
 ): Promise<{ data: PortalData } | { error: string; expired?: boolean }> {
+  const supabaseAdmin = createAdminClient()
 
   // 1. Look up the token
   const { data: tokenRow, error: tokenErr } = await supabaseAdmin
@@ -196,6 +191,7 @@ export async function getPortalSignedUrl(
   token: string,
   filePath: string
 ): Promise<string | null> {
+  const supabaseAdmin = createAdminClient()
   // Validate token first before generating any URL
   const { data: tokenRow } = await supabaseAdmin
     .from('portal_tokens')

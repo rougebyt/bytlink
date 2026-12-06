@@ -135,7 +135,7 @@ export default async function InvoiceDetailPage({
           </div>
           <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 14 }}>
             Share this with your client. No account needed — the invoice is marked paid
-            automatically once Stripe or Chapa confirms.
+            automatically once Stripe confirms.
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <code style={{
@@ -172,7 +172,7 @@ export default async function InvoiceDetailPage({
       )}
 
       {/* Payment reference IDs */}
-      {(invoice.stripe_session_id || invoice.chapa_tx_ref) && (
+      {invoice.stripe_session_id && (
         <div style={{
           background: 'var(--bg2)', border: '1px solid var(--border)',
           borderRadius: 'var(--r2)', padding: '16px 20px',
@@ -180,8 +180,7 @@ export default async function InvoiceDetailPage({
           <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--muted)', marginBottom: 12 }}>
             Payment Reference
           </div>
-          {invoice.stripe_session_id && <RefRow label="Stripe Session" value={invoice.stripe_session_id} />}
-          {invoice.chapa_tx_ref      && <RefRow label="Chapa TX Ref"   value={invoice.chapa_tx_ref} />}
+          <RefRow label="Stripe Session" value={invoice.stripe_session_id} />
         </div>
       )}
     </div>

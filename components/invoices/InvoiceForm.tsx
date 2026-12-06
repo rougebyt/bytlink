@@ -1,32 +1,13 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import {
+  SUPPORTED_CURRENCIES,
+  getCurrencyFractionDigits,
+  getCurrencyStep,
+  isValidCurrencyAmount,
+} from '@/lib/currency'
 import type { Invoice, Project } from '@/types'
-
-// ETB is handled by Chapa. Everything else is handled by Stripe.
-// This list is the intersection of Stripe-supported currencies we want to expose,
-// plus ETB. Do NOT add currencies Stripe doesn't support — they will error at checkout.
-// Full Stripe currency list: https://stripe.com/docs/currencies
-const CURRENCIES: { code: string; label: string }[] = [
-  { code: 'USD', label: 'USD — US Dollar'          },
-  { code: 'EUR', label: 'EUR — Euro'                },
-  { code: 'GBP', label: 'GBP — British Pound'      },
-  { code: 'CAD', label: 'CAD — Canadian Dollar'    },
-  { code: 'AUD', label: 'AUD — Australian Dollar'  },
-  { code: 'CHF', label: 'CHF — Swiss Franc'        },
-  { code: 'JPY', label: 'JPY — Japanese Yen'       },
-  { code: 'SEK', label: 'SEK — Swedish Krona'      },
-  { code: 'NOK', label: 'NOK — Norwegian Krone'    },
-  { code: 'DKK', label: 'DKK — Danish Krone'       },
-  { code: 'SGD', label: 'SGD — Singapore Dollar'   },
-  { code: 'AED', label: 'AED — UAE Dirham'         },
-  { code: 'SAR', label: 'SAR — Saudi Riyal'        },
-  { code: 'KES', label: 'KES — Kenyan Shilling'    },
-  { code: 'GHS', label: 'GHS — Ghanaian Cedi'      },
-  { code: 'ZAR', label: 'ZAR — South African Rand' },
-  { code: 'NGN', label: 'NGN — Nigerian Naira'     },
-  { code: 'ETB', label: 'ETB — Ethiopian Birr'     }, // → Chapa
-]
 
 interface FormData {
   project_id: string
@@ -67,8 +48,15 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
 
   function validate(): string | null {
     if (!form.project_id) return 'Please select a project'
-    if (!form.amount || isNaN(Number(form.amount)) || Number(form.amount) <= 0)
+    const numericAmount = Number(form.amount)
+    if (!form.amount || isNaN(numericAmount) || numericAmount <= 0)
       return 'Enter a valid amount greater than 0'
+    if (!isValidCurrencyAmount(numericAmount, form.currency)) {
+      const digits = getCurrencyFractionDigits(form.currency)
+      return digits === 0
+        ? `${form.currency} amounts must be whole numbers`
+        : `${form.currency} supports at most ${digits} decimal places`
+    }
     return null
   }
 
@@ -85,11 +73,12 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
     })
   }
 
+  const fractionDigits = getCurrencyFractionDigits(form.currency)
+  const amountStep = getCurrencyStep(form.currency)
   const projectError = touched.project_id && !form.project_id ? 'Project is required' : null
-  const amountError  = touched.amount && (!form.amount || Number(form.amount) <= 0)
-    ? 'Enter a valid amount' : null
+  const amountError  = touched.amount && (!form.amount || !isValidCurrencyAmount(Number(form.amount), form.currency))
+    ? (fractionDigits === 0 ? `Enter a whole ${form.currency} amount` : 'Enter a valid amount') : null
   const today = new Date().toISOString().slice(0, 10)
-  const isETB = form.currency === 'ETB'
 
   return (
     <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -135,9 +124,9 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
         <Field label="Amount" required error={amountError} style={{ flex: 1 }}>
           <input
             type="number"
-            min="0.01"
-            step="0.01"
-            placeholder="0.00"
+            min={amountStep}
+            step={amountStep}
+            placeholder={fractionDigits === 0 ? '0' : fractionDigits === 3 ? '0.000' : '0.00'}
             value={form.amount}
             onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
             onBlur={() => setTouched(t => ({ ...t, amount: true }))}
@@ -157,7 +146,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
               paddingRight: 28,
             }}
           >
-            {CURRENCIES.map(c => (
+            {SUPPORTED_CURRENCIES.map(c => (
               <option key={c.code} value={c.code} style={{ background: 'var(--bg3)' }}>
                 {c.code}
               </option>
@@ -168,28 +157,17 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
 
       {/* Currency full name hint */}
       <p style={{ fontSize: 11.5, color: 'var(--muted2)', margin: '-8px 0 0' }}>
-        {CURRENCIES.find(c => c.code === form.currency)?.label}
+        {SUPPORTED_CURRENCIES.find(c => c.code === form.currency)?.label}
       </p>
 
       {/* Gateway notice */}
-      {isETB ? (
-        <div style={{
-          background: 'var(--blue-dim)', border: '1px solid rgba(78,141,240,0.25)',
-          borderRadius: 'var(--r)', padding: '8px 12px',
-          fontSize: 12, color: 'var(--blue)',
-        }}>
-          ETB invoices are processed via <strong>Chapa</strong> — accepts Ethiopian payment methods
-          and international Visa/Mastercard.
-        </div>
-      ) : (
-        <div style={{
-          background: 'var(--bg3)', border: '1px solid var(--border)',
-          borderRadius: 'var(--r)', padding: '8px 12px',
-          fontSize: 12, color: 'var(--muted2)',
-        }}>
-          Non-ETB invoices are processed via <strong style={{ color: 'var(--muted)' }}>Stripe</strong>.
-        </div>
-      )}
+      <div style={{
+        background: 'var(--bg3)', border: '1px solid var(--border)',
+        borderRadius: 'var(--r)', padding: '8px 12px',
+        fontSize: 12, color: 'var(--muted2)',
+      }}>
+        Invoices are processed securely via <strong style={{ color: 'var(--muted)' }}>Stripe</strong>.
+      </div>
 
       {/* Due date */}
       <Field label="Due date" hint="Optional — flagged when overdue">

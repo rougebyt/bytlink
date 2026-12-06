@@ -10,7 +10,7 @@ export type ActivityEntityType = 'project' | 'invoice' | 'file' | 'client'
 
 export type ActivityAction = 'created' | 'updated' | 'paid' | 'uploaded' | 'deleted'
 
-export type WebhookProvider = 'stripe' | 'chapa'
+export type WebhookProvider = 'stripe'
 
 // ─── Database Row Types ───────────────────────────────────────────────────────
 
@@ -67,7 +67,6 @@ export interface Invoice {
   currency: string
   status: InvoiceStatus
   due_date: string | null
-  chapa_tx_ref: string | null
   stripe_session_id: string | null
   paid_at: string | null
   created_at: string
@@ -99,6 +98,7 @@ export interface ActivityLog {
 export interface WebhookLog {
   id: string
   provider: WebhookProvider
+  event_id?: string | null
   event_type: string
   payload: Record<string, unknown>
   processed_at: string

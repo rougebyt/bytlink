@@ -110,7 +110,7 @@ function RevenueTooltip({ active, payload, label }: any) {
 export function DashboardAnalytics({ revenuePerCurrency, projectStats, recentActivity }: Props) {
   const currencies = Object.keys(revenuePerCurrency)
 
-  // Build merged chart data: [{ month: 'Jan', USD: 500, ETB: 0 }, ...]
+  // Build merged chart data: [{ month: 'Jan', USD: 500, EUR: 0 }, ...]
   const firstCurPoints = currencies.length > 0 ? revenuePerCurrency[currencies[0]] : []
   const chartData = firstCurPoints.map(pt => {
     const row: Record<string, any> = { month: pt.month }

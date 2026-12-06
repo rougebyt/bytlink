@@ -5,7 +5,7 @@ import type { Metadata } from 'next'
 export const metadata: Metadata = {
   title: 'BytLink — The freelancer client portal that just works',
   description:
-    'A beautiful dark client portal for freelancers. Share projects, files, and invoices with clients. Accept payments via Stripe or Chapa.',
+    'A beautiful dark client portal for freelancers. Share projects, files, and invoices with clients. Accept multi-currency payments via Stripe.',
 }
 
 // ── Pricing data ──────────────────────────────────────────────────────────────
@@ -20,7 +20,7 @@ const PLANS = [
       '5 projects',
       '500 MB storage',
       'Client portal links',
-      'Stripe & Chapa payments',
+      'Stripe multi-currency payments',
       'Activity log',
     ],
     cta: 'Start for free',
@@ -74,8 +74,8 @@ const FEATURES = [
   },
   {
     icon: '✦',
-    title: 'Smart Invoice Routing',
-    desc: 'Ethiopian clients pay in ETB via Chapa. Everyone else pays via Stripe. The routing is automatic — you just send.',
+    title: 'Multi-Currency Invoicing',
+    desc: 'Bill clients in USD, EUR, GBP, and more with automatic exchange-rate tracking and hosted Stripe checkout.',
   },
   {
     icon: '↑',
@@ -109,7 +109,7 @@ const STEPS = [
   {
     step: '03',
     title: 'Get paid',
-    desc: 'Create an invoice, copy the payment link, and send it. Stripe or Chapa — your client pays however works for them.',
+    desc: 'Create an invoice, copy the payment link, and send it. Your client pays online in seconds via Stripe.',
   },
 ]
 
@@ -122,7 +122,7 @@ const TESTIMONIALS = [
     avatar: 'ST',
   },
   {
-    quote: 'The Chapa integration is huge for me. I send ETB invoices to local clients and USD to international ones from the same dashboard.',
+    quote: 'Having multi-currency invoices with automatic USD totals in one dashboard saved me hours of spreadsheet math every month.',
     author: 'Dawit M.',
     role: 'Full-Stack Developer',
     avatar: 'DM',
@@ -143,7 +143,7 @@ const FAQ = [
   },
   {
     q: 'What payment methods are supported?',
-    a: 'Stripe supports most global credit/debit cards and local payment methods. Chapa supports Telebirr, CBE Birr, Amole, Visa/Mastercard, and other Ethiopian methods.',
+    a: 'Stripe supports global credit/debit cards and major local payment methods across supported currencies.',
   },
   {
     q: 'Is there a limit on how many invoices I can send?',
@@ -508,9 +508,6 @@ export default function LandingPage() {
           ))}
         </div>
 
-        <p style={{ textAlign: 'center', fontSize: 13, color: 'var(--muted2)', marginTop: 28 }}>
-          Ethiopian users: pricing is available in ETB via Chapa. Equivalent rate applied at signup.
-        </p>
       </section>
 
       {/* ── Testimonials ────────────────────────────────────────────────────── */}

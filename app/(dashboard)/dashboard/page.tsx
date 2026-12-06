@@ -38,8 +38,8 @@ function approxToUsd(
 
 // Formats a currency map as a StatCard value string
 // Single currency: "$1,200"
-// Multi currency:  "$1,200  ·  ETB 45,000"
-// With approx:     "$1,200  ·  ETB 45,000\n≈ $1,560 USD"
+// Multi currency:  "$1,200  ·  €950"
+// With approx:     "$1,200  ·  €950\n≈ $2,230 USD"
 function formatStatValue(
   currencyMap: Record<string, number>,
   rates: ExchangeRate[]

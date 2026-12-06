@@ -73,7 +73,7 @@ export default function OnboardingPage() {
           </h1>
           <p style={{ fontSize: 14, color: 'var(--muted)' }}>
             One quick thing before you start — where are you based?
-            <br />We use this to route payments correctly.
+            <br />Used to personalize your workspace settings.
           </p>
         </div>
 
@@ -105,16 +105,6 @@ export default function OnboardingPage() {
                 ))}
               </select>
             </div>
-
-            {country === 'Ethiopia' && (
-              <div style={{
-                background: 'var(--blue-dim)', border: '1px solid rgba(78,141,240,0.2)',
-                borderRadius: 'var(--r)', padding: '10px 14px',
-                fontSize: 13, color: 'var(--blue)',
-              }}>
-                Payments will be processed in ETB via Chapa.
-              </div>
-            )}
 
             {error && (
               <div style={{

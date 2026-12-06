@@ -43,28 +43,10 @@ export default async function SettingsPage() {
             <span style={{ fontSize: 15, fontWeight: 600, color: planCfg.color }}>
               {planCfg.label} Plan
             </span>
-            {plan === 'free' && (
-              <span style={{
-                fontSize: 10, background: 'var(--cyan-dim)', color: 'var(--cyan)',
-                padding: '2px 8px', borderRadius: 20, fontWeight: 500,
-              }}>
-                Upgrade available
-              </span>
-            )}
           </div>
           <div style={{ fontSize: 13, color: 'var(--muted)' }}>{planCfg.desc}</div>
         </div>
-        {plan === 'free' ? (
-          <a href="#" style={{
-            background: 'var(--cyan)', color: '#000', textDecoration: 'none',
-            padding: '8px 18px', borderRadius: 'var(--r)',
-            fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
-          }}>
-            Upgrade →
-          </a>
-        ) : (
-          <BillingPortalButton />
-        )}
+        {profile?.stripe_customer_id && <BillingPortalButton />}
       </div>
 
       {/* Storage usage */}
@@ -90,15 +72,8 @@ export default async function SettingsPage() {
         {usedPct > 80 && (
           <div style={{ fontSize: 12, color: usedPct > 90 ? 'var(--red)' : 'var(--amber)', marginBottom: 8 }}>
             {usedPct > 90
-              ? 'Storage almost full — upgrade to continue uploading files.'
+              ? 'Storage almost full — delete unused files or upgrade your plan quota.'
               : "You're using over 80% of your storage quota."}
-          </div>
-        )}
-        {plan === 'free' && (
-          <div style={{ fontSize: 12, color: 'var(--muted2)' }}>
-            <a href="#" style={{ color: 'var(--cyan)', textDecoration: 'none', fontWeight: 500 }}>
-              Upgrade to Pro
-            </a>{' '}to get 20 GB of storage.
           </div>
         )}
       </div>

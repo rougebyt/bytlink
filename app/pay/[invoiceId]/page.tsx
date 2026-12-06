@@ -1,15 +1,10 @@
 import { notFound } from 'next/navigation'
 import Image from 'next/image'
-import { createClient } from '@supabase/supabase-js'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { PublicPayClient } from '@/components/invoices/PublicPayClient'
 import { formatCurrency, formatDate } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
-
-const admin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 export default async function PublicPayPage({
   params,
@@ -20,6 +15,7 @@ export default async function PublicPayPage({
 }) {
   const { invoiceId } = await params
   const { paid }      = await searchParams
+  const admin         = createAdminClient()
 
   const { data: invoice } = await admin
     .from('invoices')
@@ -156,7 +152,7 @@ export default async function PublicPayPage({
         </div>
 
         <div style={{ textAlign: 'center', marginTop: 20, fontSize: 12, color: 'var(--muted2)' }}>
-          Powered by BytLink · Secure payment via Stripe or Chapa
+          Powered by BytLink · Secure payment via Stripe
         </div>
       </div>
     </div>
