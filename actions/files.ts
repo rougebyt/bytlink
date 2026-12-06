@@ -2,11 +2,11 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { validateUploadFile } from '@/lib/file-validation'
 import { PLAN_LIMITS } from '@/types'
 import type { ProjectFile, ActionResult } from '@/types'
 
 const BUCKET = 'project-files'
-const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024 // 50 MB per file
 
 // ─── Read ─────────────────────────────────────────────────────────────────────
 
@@ -118,7 +118,17 @@ export async function uploadFile(
 
   const file = formData.get('file') as File | null
   if (!file) return { error: 'No file provided' }
-  if (file.size > MAX_FILE_SIZE_BYTES) return { error: 'File exceeds the 50 MB limit' }
+
+  const arrayBuffer = await file.arrayBuffer()
+  const validation = validateUploadFile({
+    fileName:     file.name,
+    fileSize:     file.size,
+    declaredType: file.type ?? '',
+    bytes:        new Uint8Array(arrayBuffer),
+  })
+  if (!validation.valid) {
+    return { error: validation.error ?? 'Invalid file' }
+  }
 
   // Plan storage check
   const { data: profile } = await supabase
@@ -141,16 +151,23 @@ export async function uploadFile(
   const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
   const filePath = `${user.id}/${projectId}/${Date.now()}_${safeFileName}`
 
-  const arrayBuffer = await file.arrayBuffer()
-
   const { error: storageError } = await supabase.storage
     .from(BUCKET)
     .upload(filePath, arrayBuffer, {
-      contentType: file.type || 'application/octet-stream',
+      contentType: validation.contentType,
       upsert: false,
     })
 
   if (storageError) return { error: storageError.message }
+
+  // Re-check quota before committing metadata to narrow concurrent upload races
+  const updatedUsedBytes = await getStorageUsageBytes()
+  if (updatedUsedBytes + file.size > limitBytes) {
+    await supabase.storage.from(BUCKET).remove([filePath])
+    return {
+      error: `Storage limit reached. Your ${plan} plan allows ${PLAN_LIMITS[plan].storageMB} MB. Please upgrade or delete existing files.`,
+    }
+  }
 
   // Insert metadata row
   const { data: fileRow, error: dbError } = await supabase
@@ -187,15 +204,15 @@ export async function uploadFile(
 
 // ─── Delete ───────────────────────────────────────────────────────────────────
 
-export async function deleteFile(id: string, filePath: string): Promise<ActionResult> {
+export async function deleteFile(id: string, _filePath?: string): Promise<ActionResult> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
-  // Verify ownership via project join
+  // Verify ownership via project join and resolve canonical file_path from DB
   const { data: fileRow } = await supabase
     .from('project_files')
-    .select('id, project_id, project:projects(user_id)')
+    .select('id, project_id, file_path, project:projects(user_id)')
     .eq('id', id)
     .single()
 
@@ -203,10 +220,10 @@ export async function deleteFile(id: string, filePath: string): Promise<ActionRe
     return { error: 'File not found or access denied' }
   }
 
-  // Delete from storage first
+  // Delete from storage first using the authoritative DB path
   const { error: storageError } = await supabase.storage
     .from(BUCKET)
-    .remove([filePath])
+    .remove([fileRow.file_path])
 
   if (storageError) return { error: storageError.message }
 

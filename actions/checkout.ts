@@ -2,16 +2,13 @@
 
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
-import { createClient as createAdminClient } from '@supabase/supabase-js'
-import { stripe } from '@/lib/stripe'
-import { initializeChapaPayment, sanitizeChapaText } from '@/lib/chapa'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getStripe } from '@/lib/stripe'
+import { isSupportedCurrency, isValidCurrencyAmount, toStripeUnitAmount } from '@/lib/currency'
 import { generateToken } from '@/lib/utils'
 import type { ActionResult, CheckoutResult } from '@/types'
 
-const supabaseAdmin = createAdminClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+const CHECKOUT_LEASE_MS = 30_000
 
 async function getAppUrl(): Promise<string> {
   const fromEnv = process.env.NEXT_PUBLIC_APP_URL?.trim()
@@ -24,108 +21,101 @@ async function getAppUrl(): Promise<string> {
   return `${proto}://${host}`
 }
 
-// ─── Routing: ETB → Chapa | anything else → Stripe ───────────────────────────
+// ─── Public Invoice Checkout (Stripe) ─────────────────────────────────────────
 
 export async function initiatePublicCheckout(
   invoiceId: string
 ): Promise<ActionResult<CheckoutResult>> {
+  const supabaseAdmin = createAdminClient()
+  const now = new Date()
+  const lockToken = generateToken()
+  const lockUntil = new Date(now.getTime() + CHECKOUT_LEASE_MS).toISOString()
 
-  const { data: invoice, error: invErr } = await supabaseAdmin
+  // Atomically claim a short-lived lease on the invoice row so concurrent
+  // requests cannot create multiple payable Stripe Checkout sessions.
+  const { data: invoice, error: claimErr } = await supabaseAdmin
     .from('invoices')
+    .update({
+      checkout_locked_until: lockUntil,
+      checkout_lock_token:   lockToken,
+    })
+    .eq('id', invoiceId)
+    .neq('status', 'paid')
+    .or(`checkout_locked_until.is.null,checkout_locked_until.lt.${now.toISOString()}`)
     .select(`
-      id, amount, currency, status, user_id,
+      id, amount, currency, status, user_id, stripe_session_id,
       project:projects(
         id, title,
         client:clients(id, name, email)
       )
     `)
-    .eq('id', invoiceId)
-    .single()
+    .maybeSingle()
 
-  if (invErr || !invoice) return { error: 'Invoice not found' }
-  if (invoice.status === 'paid') return { error: 'This invoice has already been paid' }
-
-  const { data: profile } = await supabaseAdmin
-    .from('profiles')
-    .select('stripe_customer_id, full_name')
-    .eq('id', invoice.user_id)
-    .single()
-
-  const appUrl       = await getAppUrl()
-  const currency     = (invoice.currency ?? 'USD').toUpperCase()
-  const client       = (invoice.project as any)?.client
-  const projectTitle = (invoice.project as any)?.title ?? 'Project'
-  const clientName   = client?.name?.trim() || profile?.full_name || 'Client'
-
-  // ── ETB → Chapa ─────────────────────────────────────────────────────────────
-  if (currency === 'ETB') {
-    const tx_ref    = `inv-${invoiceId.slice(0, 8)}-${generateToken().slice(0, 8)}`
-    const nameParts = clientName.trim().split(/\s+/)
-
-    // Chapa customization constraints:
-    //   title       — max 16 chars, only [a-z0-9 _ . -] (no em dash, no special chars)
-    //   description — same charset
-    // We do NOT send email — it's optional per Chapa docs and every attempt to
-    // send it (even valid-looking addresses) triggers validation.email errors.
-    const chapaPayload: Parameters<typeof initializeChapaPayment>[0] = {
-      amount:       String(invoice.amount),
-      currency:     'ETB',
-      tx_ref,
-      callback_url: `${appUrl}/api/webhooks/chapa`,
-      return_url:   `${appUrl}/pay/${invoiceId}?paid=1`,
-      // name parts are optional — only include when present
-      ...(nameParts[0]         && { first_name: nameParts[0].slice(0, 50) }),
-      ...(nameParts.length > 1 && { last_name:  nameParts.slice(1).join(' ').slice(0, 50) }),
-      customization: {
-        // "Inv 2C3D41C9" = 12 chars, safe charset, always within 16 char limit
-        title:       sanitizeChapaText(`Inv ${invoiceId.slice(0, 8).toUpperCase()}`, 16),
-        description: sanitizeChapaText(projectTitle, 64),
-      },
-    }
-
-    try {
-      const chapaRes = await initializeChapaPayment(chapaPayload)
-
-      await supabaseAdmin
-        .from('invoices')
-        .update({ chapa_tx_ref: tx_ref })
-        .eq('id', invoiceId)
-
-      return { data: { url: chapaRes.data.checkout_url } }
-    } catch (err: any) {
-      console.error('[chapa] init failed:', err.message)
-      return { error: err.message ?? 'Chapa checkout failed' }
-    }
+  if (claimErr) {
+    console.error('[stripe] failed to acquire checkout lease:', claimErr.message)
+    return { error: 'Could not start checkout. Please try again.' }
   }
 
-  // ── Non-ETB → Stripe ────────────────────────────────────────────────────────
-  let payerEmail = client?.email?.trim() ?? ''
-  if (!payerEmail || !payerEmail.includes('@')) {
-    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(invoice.user_id)
-    payerEmail = authUser?.user?.email?.trim() ?? ''
-  }
-  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payerEmail)
+  if (!invoice) {
+    const { data: existing } = await supabaseAdmin
+      .from('invoices')
+      .select('status')
+      .eq('id', invoiceId)
+      .maybeSingle()
 
-  let stripeCustomerId = profile?.stripe_customer_id ?? null
-
-  if (!stripeCustomerId) {
-    const customer = await stripe.customers.create({
-      ...(hasValidEmail && { email: payerEmail }),
-      name:     clientName,
-      metadata: { supabase_user_id: invoice.user_id },
-    })
-    stripeCustomerId = customer.id
-    await supabaseAdmin
-      .from('profiles')
-      .update({ stripe_customer_id: stripeCustomerId })
-      .eq('id', invoice.user_id)
+    if (!existing) return { error: 'Invoice not found' }
+    if (existing.status === 'paid') return { error: 'This invoice has already been paid' }
+    return { error: 'Checkout is already in progress. Please try again in a few seconds.' }
   }
 
-  const amountCents = Math.round(Number(invoice.amount) * 100)
+  let leaseReleased = false
 
   try {
+    const currency = (invoice.currency ?? 'USD').toUpperCase()
+    if (!isSupportedCurrency(currency)) {
+      return { error: `Unsupported invoice currency: ${currency}` }
+    }
+
+    const numericAmount = Number(invoice.amount)
+    if (!isValidCurrencyAmount(numericAmount, currency)) {
+      return { error: 'Invalid invoice amount' }
+    }
+
+    const unitAmount   = toStripeUnitAmount(numericAmount, currency)
+    const appUrl       = await getAppUrl()
+    const client       = (invoice.project as any)?.client
+    const projectTitle = (invoice.project as any)?.title ?? 'Project'
+
+    const payerEmail = client?.email?.trim() ?? ''
+    const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payerEmail)
+
+    const stripe = getStripe()
+
+    // Fail closed if an existing Stripe session cannot be verified/expired
+    if (invoice.stripe_session_id) {
+      let previous
+      try {
+        previous = await stripe.checkout.sessions.retrieve(invoice.stripe_session_id)
+      } catch (err) {
+        console.error('[stripe] failed to retrieve previous checkout session:', err)
+        return { error: 'Unable to verify existing checkout session. Please try again.' }
+      }
+
+      if (previous.payment_status === 'paid') {
+        return { error: 'This invoice has already been paid' }
+      }
+      if (previous.status === 'open') {
+        try {
+          await stripe.checkout.sessions.expire(invoice.stripe_session_id)
+        } catch (err) {
+          console.error('[stripe] failed to expire previous checkout session:', err)
+          return { error: 'Unable to close existing checkout session. Please try again.' }
+        }
+      }
+    }
+
     const session = await stripe.checkout.sessions.create({
-      customer:             stripeCustomerId,
+      ...(hasValidEmail && { customer_email: payerEmail }),
       payment_method_types: ['card'],
       mode:                 'payment',
       line_items: [
@@ -133,7 +123,7 @@ export async function initiatePublicCheckout(
           quantity: 1,
           price_data: {
             currency:    currency.toLowerCase(),
-            unit_amount: amountCents,
+            unit_amount: unitAmount,
             product_data: {
               name:        `Invoice — ${projectTitle}`,
               description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
@@ -145,19 +135,73 @@ export async function initiatePublicCheckout(
       cancel_url:  `${appUrl}/pay/${invoiceId}`,
       metadata: {
         invoice_id: invoiceId,
-        user_id:    invoice.user_id,
       },
     })
 
-    await supabaseAdmin
-      .from('invoices')
-      .update({ stripe_session_id: session.id })
-      .eq('id', invoiceId)
+    if (!session.url) {
+      try {
+        await stripe.checkout.sessions.expire(session.id)
+      } catch (expireErr) {
+        console.error('[stripe] failed to expire session without URL:', session.id, expireErr)
+      }
+      return { error: 'Stripe did not return a checkout URL' }
+    }
 
-    return { data: { url: session.url! } }
+    const { data: updated, error: updateErr } = await supabaseAdmin
+      .from('invoices')
+      .update({
+        stripe_session_id:     session.id,
+        checkout_locked_until: null,
+        checkout_lock_token:   null,
+      })
+      .eq('id', invoiceId)
+      .eq('checkout_lock_token', lockToken)
+      .eq('amount', invoice.amount)
+      .eq('currency', invoice.currency)
+      .neq('status', 'paid')
+      .select('id')
+      .maybeSingle()
+
+    if (updateErr || !updated) {
+      try {
+        await stripe.checkout.sessions.expire(session.id)
+      } catch (expireErr) {
+        console.error('[stripe] failed to expire unrecorded session:', session.id, expireErr)
+      }
+      if (updateErr) {
+        return { error: 'Could not save checkout session' }
+      }
+      const { data: latest } = await supabaseAdmin
+        .from('invoices')
+        .select('status')
+        .eq('id', invoiceId)
+        .maybeSingle()
+      if (latest?.status === 'paid') {
+        return { error: 'This invoice has already been paid' }
+      }
+      return { error: 'Invoice details changed while preparing checkout. Please try again.' }
+    }
+
+    leaseReleased = true
+    return { data: { url: session.url } }
   } catch (err: any) {
     console.error('[stripe] checkout failed:', err.message)
     return { error: err.message ?? 'Stripe checkout failed' }
+  } finally {
+    if (!leaseReleased) {
+      try {
+        await supabaseAdmin
+          .from('invoices')
+          .update({
+            checkout_locked_until: null,
+            checkout_lock_token:   null,
+          })
+          .eq('id', invoiceId)
+          .eq('checkout_lock_token', lockToken)
+      } catch (unlockErr) {
+        console.error('[stripe] failed to release checkout lease:', unlockErr)
+      }
+    }
   }
 }
 
@@ -175,12 +219,13 @@ export async function createCustomerPortalSession(): Promise<ActionResult<Checko
     .single()
 
   if (!profile?.stripe_customer_id) {
-    return { error: 'No billing account found. Make a payment first to create one.' }
+    return { error: 'No billing account found.' }
   }
 
   const appUrl = await getAppUrl()
 
   try {
+    const stripe = getStripe()
     const session = await stripe.billingPortal.sessions.create({
       customer:   profile.stripe_customer_id,
       return_url: `${appUrl}/settings`,

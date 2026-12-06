@@ -22,9 +22,13 @@ export function InvoiceDetailActions({ invoice, projects }: Props) {
   // Paid invoices are immutable — no editing or deleting
   if (invoice.status === 'paid') return null
 
-  function handleUpdate(data: Partial<Invoice>) {
+  function handleUpdate(data: Pick<Invoice, 'project_id' | 'amount' | 'currency' | 'due_date'>) {
     startTransition(async () => {
-      const result = await updateInvoice(invoice.id, data)
+      const result = await updateInvoice(invoice.id, {
+        amount: data.amount,
+        currency: data.currency,
+        due_date: data.due_date,
+      })
       if (result.error) { setError(result.error); return }
       setShowEdit(false)
       router.refresh()

@@ -1,24 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
-import { stripe } from '@/lib/stripe'
-import { createClient } from '@supabase/supabase-js'
-
-// CRITICAL: must read raw body for Stripe signature verification.
-// Next.js App Router does NOT buffer the body by default — req.text()
-// works correctly here as long as nothing else consumes the stream first.
-// The `config` export with bodyParser:false is only needed in Pages Router;
-// in App Router we just call req.text() directly and it works.
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+import { getStripe } from '@/lib/stripe'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { fromStripeUnitAmount, toStripeUnitAmount } from '@/lib/currency'
 
 export async function POST(req: NextRequest) {
   const sig = req.headers.get('stripe-signature')
   if (!sig) {
     console.error('[stripe webhook] missing stripe-signature header')
     return NextResponse.json({ error: 'Missing stripe-signature header' }, { status: 400 })
+  }
+
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET
+  if (!webhookSecret) {
+    console.error('[stripe webhook] STRIPE_WEBHOOK_SECRET is not configured')
+    return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 })
   }
 
   // Read the raw body — must be a string for constructEvent
@@ -30,56 +26,124 @@ export async function POST(req: NextRequest) {
 
   let event: Stripe.Event
   try {
-    event = stripe.webhooks.constructEvent(body, sig, process.env.STRIPE_WEBHOOK_SECRET!)
-  } catch (err: any) {
-    console.error('[stripe webhook] signature verification failed:', err.message)
-    return NextResponse.json({ error: `Webhook error: ${err.message}` }, { status: 400 })
+    const stripe = getStripe()
+    event = stripe.webhooks.constructEvent(body, sig, webhookSecret)
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Signature verification failed'
+    console.error('[stripe webhook] signature verification failed:', message)
+    return NextResponse.json({ error: `Webhook error: ${message}` }, { status: 400 })
   }
 
-  // Log every event regardless of type
-  await supabaseAdmin.from('webhook_logs').insert({
-    provider:   'stripe',
-    event_type: event.type,
-    payload:    event as unknown as Record<string, unknown>,
-  })
+  let supabaseAdmin: ReturnType<typeof createAdminClient>
+  try {
+    supabaseAdmin = createAdminClient()
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Supabase admin configuration error'
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+
+  // Replay protection: check if this Stripe event ID was already processed
+  const { data: existingEvent } = await supabaseAdmin
+    .from('webhook_logs')
+    .select('id')
+    .eq('provider', 'stripe')
+    .eq('event_id', event.id)
+    .maybeSingle()
+
+  if (existingEvent) {
+    return NextResponse.json({ received: true, duplicate: true })
+  }
 
   if (event.type === 'checkout.session.completed') {
     const session   = event.data.object as Stripe.Checkout.Session
     const invoiceId = session.metadata?.invoice_id
-    const userId    = session.metadata?.user_id
 
     if (!invoiceId) {
-      console.error('[stripe webhook] no invoice_id in session metadata — did you set it in checkout.ts?')
+      console.error('[stripe webhook] no invoice_id in session metadata')
       return NextResponse.json({ received: true })
     }
 
-    const { error } = await supabaseAdmin
+    if (session.payment_status !== 'paid') {
+      console.warn('[stripe webhook] session not paid yet:', session.id, session.payment_status)
+      return NextResponse.json({ received: true })
+    }
+
+    const { data: invoice, error: findErr } = await supabaseAdmin
       .from('invoices')
-      .update({
-        status:            'paid',
-        paid_at:           new Date().toISOString(),
-        stripe_session_id: session.id,
-      })
+      .select('id, user_id, amount, currency, status')
       .eq('id', invoiceId)
+      .single()
 
-    if (error) {
-      console.error('[stripe webhook] DB update failed:', error.message)
-      return NextResponse.json({ error: 'DB update failed' }, { status: 500 })
+    if (findErr || !invoice) {
+      console.error('[stripe webhook] invoice not found:', invoiceId)
+      return NextResponse.json({ received: true })
     }
 
-    if (userId) {
-      await supabaseAdmin.from('activity_log').insert({
-        user_id:     userId,
-        entity_type: 'invoice',
-        entity_id:   invoiceId,
-        action:      'paid',
-        meta: {
-          provider: 'stripe',
-          amount:   session.amount_total ? session.amount_total / 100 : null,
-          currency: session.currency,
-        },
+    const expectedCurrency = (invoice.currency ?? 'USD').toLowerCase()
+    const expectedUnitAmount = toStripeUnitAmount(Number(invoice.amount), invoice.currency ?? 'USD')
+
+    if (
+      (session.currency && session.currency.toLowerCase() !== expectedCurrency) ||
+      (session.amount_total !== null && session.amount_total !== expectedUnitAmount)
+    ) {
+      console.error('[stripe webhook] amount/currency mismatch for invoice:', invoiceId, {
+        expectedCurrency,
+        actualCurrency: session.currency,
+        expectedUnitAmount,
+        actualAmount: session.amount_total,
       })
+      return NextResponse.json({ error: 'Payment amount or currency mismatch' }, { status: 400 })
     }
+
+    if (invoice.status !== 'paid') {
+      const { data: updated, error: updateErr } = await supabaseAdmin
+        .from('invoices')
+        .update({
+          status:            'paid',
+          paid_at:           new Date().toISOString(),
+          stripe_session_id: session.id,
+        })
+        .eq('id', invoiceId)
+        .neq('status', 'paid')
+        .select('id')
+        .maybeSingle()
+
+      if (updateErr) {
+        console.error('[stripe webhook] DB update failed:', updateErr.message)
+        return NextResponse.json({ error: 'DB update failed' }, { status: 500 })
+      }
+
+      if (updated) {
+        const paidAmount =
+          session.amount_total !== null && session.currency
+            ? fromStripeUnitAmount(session.amount_total, session.currency)
+            : Number(invoice.amount)
+
+        await supabaseAdmin.from('activity_log').insert({
+          user_id:     invoice.user_id,
+          entity_type: 'invoice',
+          entity_id:   invoiceId,
+          action:      'paid',
+          meta: {
+            provider: 'stripe',
+            amount:   paidAmount,
+            currency: session.currency ?? invoice.currency,
+          },
+        })
+      }
+    }
+  }
+
+  // Record processed event ID after successful handling (ignore unique race)
+  const { error: logErr } = await supabaseAdmin.from('webhook_logs').insert({
+    provider:   'stripe',
+    event_id:   event.id,
+    event_type: event.type,
+    payload:    event as unknown as Record<string, unknown>,
+  })
+
+  if (logErr && logErr.code !== '23505') {
+    console.error('[stripe webhook] failed to log webhook event:', logErr.message)
   }
 
   return NextResponse.json({ received: true })
