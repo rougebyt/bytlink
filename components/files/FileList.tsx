@@ -15,6 +15,10 @@ function isImage(filename: string): boolean {
   return IMAGE_EXTENSIONS.includes(getExtension(filename))
 }
 
+function isPdf(filename: string): boolean {
+  return getExtension(filename) === 'pdf'
+}
+
 function FileIcon({ filename }: { filename: string }) {
   const ext = getExtension(filename)
   const iconMap: Record<string, string> = {
@@ -53,19 +57,36 @@ export function FileList({ files, onDeleted, showProject = false }: Props) {
   async function handleDownload(file: ProjectFile) {
     setDownloadingId(file.id)
     setError(null)
+    const pdfTab = isPdf(file.file_name) ? window.open('', '_blank') : null
+    if (isPdf(file.file_name) && !pdfTab) {
+      setError('Allow pop-ups to open PDFs in a new tab.')
+      setDownloadingId(null)
+      return
+    }
+    if (pdfTab) pdfTab.opener = null
+
     try {
       const url = await getSignedDownloadUrl(file.file_path)
-      if (!url) { setError('Could not generate download link.'); return }
+      if (!url) {
+        pdfTab?.close()
+        setError('Could not generate download link.')
+        return
+      }
 
       if (isImage(file.file_name)) {
         setPreviewUrl(url)
         setPreviewName(file.file_name)
+      } else if (isPdf(file.file_name) && pdfTab) {
+        pdfTab.location.href = url
       } else {
         const a = document.createElement('a')
         a.href = url
         a.download = file.file_name
         a.click()
       }
+    } catch {
+      pdfTab?.close()
+      setError('Could not download this file. Please try again.')
     } finally {
       setDownloadingId(null)
     }
@@ -139,7 +160,7 @@ export function FileList({ files, onDeleted, showProject = false }: Props) {
               <ActionBtn
                 onClick={() => handleDownload(file)}
                 loading={downloadingId === file.id}
-                title={isImage(file.file_name) ? 'Preview' : 'Download'}
+                title={isImage(file.file_name) ? 'Preview' : isPdf(file.file_name) ? 'Open PDF' : 'Download'}
               >
                 {isImage(file.file_name) ? '🔍' : '⬇'}
               </ActionBtn>

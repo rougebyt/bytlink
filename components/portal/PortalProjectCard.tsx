@@ -62,13 +62,33 @@ export function PortalProjectCard({ project, token }: Props) {
 
   async function handleDownload(filePath: string, fileName: string) {
     setDownloadingId(filePath)
+    const isPdf = fileName.split('.').pop()?.toLowerCase() === 'pdf'
+    const pdfTab = isPdf ? window.open('', '_blank') : null
+    if (isPdf && !pdfTab) {
+      alert('Allow pop-ups to open PDFs in a new tab.')
+      setDownloadingId(null)
+      return
+    }
+    if (pdfTab) pdfTab.opener = null
+
     try {
       const url = await getPortalSignedUrl(token, filePath)
-      if (!url) { alert('Could not generate download link.'); return }
-      const a = document.createElement('a')
-      a.href = url
-      a.download = fileName
-      a.click()
+      if (!url) {
+        pdfTab?.close()
+        alert('Could not generate download link.')
+        return
+      }
+      if (isPdf && pdfTab) {
+        pdfTab.location.href = url
+      } else {
+        const a = document.createElement('a')
+        a.href = url
+        a.download = fileName
+        a.click()
+      }
+    } catch {
+      pdfTab?.close()
+      alert('Could not download this file. Please try again.')
     } finally {
       setDownloadingId(null)
     }
