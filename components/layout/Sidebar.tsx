@@ -57,7 +57,7 @@ export function Sidebar() {
   const plan = profile?.plan ?? 'free'
 
   return (
-    <aside style={{
+    <aside className="dashboard-sidebar" style={{
       width: 220,
       minWidth: 220,
       background: 'var(--bg2)',

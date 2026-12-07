@@ -99,7 +99,18 @@ button, a {
 
 /* ─── Mobile responsive utilities ──────────────────────────────────────────── */
 @media (max-width: 768px) {
-  /* Sidebar collapses to bottom nav on mobile — handled in Sidebar.tsx */
+  .dashboard-sidebar {
+    display: none !important;
+  }
+
+  .mobile-nav {
+    display: flex !important;
+  }
+
+  .topbar-header {
+    padding: 0 16px !important;
+  }
+
   .dashboard-layout-content {
     padding: 16px !important;
   }
@@ -116,6 +127,11 @@ button, a {
 
   /* Kanban stacks vertically */
   .kanban-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Project detail stats stack on narrow screens */
+  .project-stats-row {
     grid-template-columns: 1fr !important;
   }
 
