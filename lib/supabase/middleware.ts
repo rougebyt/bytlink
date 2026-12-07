@@ -30,9 +30,18 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser()
 
   const { pathname } = request.nextUrl
+  const isProtectedRoute =
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/clients') ||
+    pathname.startsWith('/projects') ||
+    pathname.startsWith('/invoices') ||
+    pathname.startsWith('/files') ||
+    pathname === '/portal' ||
+    pathname.startsWith('/settings') ||
+    pathname.startsWith('/onboarding')
 
-  // Redirect unauthenticated users away from dashboard
-  if (!user && pathname.startsWith('/dashboard')) {
+  // Redirect unauthenticated users away from protected routes
+  if (!user && isProtectedRoute) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 

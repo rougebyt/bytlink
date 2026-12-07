@@ -14,6 +14,7 @@ const PLANS = [
     name: 'Free',
     price: '$0',
     per: 'forever',
+    badge: null as string | null,
     highlight: false,
     features: [
       '2 clients',
@@ -29,34 +30,36 @@ const PLANS = [
   {
     name: 'Pro',
     price: '$29',
-    per: '/ month',
+    per: '/ month (coming soon)',
+    badge: 'Coming Soon' as string | null,
     highlight: true,
     features: [
-      'Unlimited clients',
-      'Unlimited projects',
-      '20 GB storage',
+      'Unlimited clients (self-hosted config)',
+      'Unlimited projects (self-hosted config)',
+      '20 GB storage quota',
       'Everything in Free',
-      'PDF invoice exports',
-      'Analytics dashboard',
+      'Multi-currency analytics',
+      'Managed billing (coming soon)',
     ],
-    cta: 'Start Pro',
-    href: '/signup?plan=pro',
+    cta: 'Start Free for Now',
+    href: '/signup',
   },
   {
     name: 'Agency',
     price: '$59',
-    per: '/ month',
+    per: '/ month (coming soon)',
+    badge: 'Coming Soon' as string | null,
     highlight: false,
     features: [
       'Everything in Pro',
-      '100 GB storage',
-      'White-label subdomain',
-      'Team members (soon)',
-      'Priority support',
-      'Early access to features',
+      '100 GB storage quota',
+      'Configurable plan limits',
+      'Team members (roadmap)',
+      'Custom branding (roadmap)',
+      'Managed billing (coming soon)',
     ],
-    cta: 'Start Agency',
-    href: '/signup?plan=agency',
+    cta: 'Start Free for Now',
+    href: '/signup',
   },
 ]
 
@@ -70,7 +73,7 @@ const FEATURES = [
   {
     icon: '◎',
     title: 'Kanban Project Board',
-    desc: 'Track every project from Todo → Done. Drag statuses, set due dates, and let clients see progress in real time.',
+    desc: 'Track every project from Todo → Done. Update statuses, set due dates, and let clients see progress in real time.',
   },
   {
     icon: '✦',
@@ -151,15 +154,15 @@ const FAQ = [
   },
   {
     q: 'Can I upgrade or downgrade my plan?',
-    a: 'Yes. You can upgrade or downgrade at any time from Settings → Billing. Changes take effect immediately.',
+    a: 'Managed Pro and Agency subscriptions are not live yet. You can start on the Free plan today or self-host and customize plan limits in code.',
   },
   {
-    q: 'What happens to my data if I cancel?',
-    a: 'Your data stays accessible for 30 days after cancellation. You can export everything before your account closes.',
+    q: 'What happens if I self-host BytLink?',
+    a: 'BytLink is MIT-licensed and open source. You can deploy your own Next.js + Supabase + Stripe instance and configure quotas directly.',
   },
   {
-    q: 'Is there a free trial for Pro?',
-    a: 'The Free plan gives you a permanent taste of the product. If you decide to upgrade to Pro, there\'s a 14-day money-back guarantee — no questions asked.',
+    q: 'Is there a free plan?',
+    a: 'Yes — the Free plan works out of the box with no credit card required.',
   },
 ]
 
@@ -463,15 +466,16 @@ export default function LandingPage() {
               transition: 'transform 0.2s',
               ...(plan.highlight ? { boxShadow: '0 0 40px rgba(0,212,170,0.1)' } : {}),
             }}>
-              {plan.highlight && (
+              {plan.badge && (
                 <div style={{
                   position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)',
                   background: 'var(--cyan)', color: '#000',
                   fontSize: 11, fontWeight: 700, letterSpacing: 0.5,
                   padding: '3px 12px', borderRadius: 20,
                   textTransform: 'uppercase',
+                  whiteSpace: 'nowrap',
                 }}>
-                  Most Popular
+                  {plan.badge}
                 </div>
               )}
 
