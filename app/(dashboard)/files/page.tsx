@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getAllFilesWithError, getStorageUsageBytes } from '@/actions/files'
 import { FilesPageClient } from '@/components/files/FilesPageClient'
@@ -11,11 +12,12 @@ export const dynamic = 'force-dynamic'
 export default async function FilesPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
 
   const [{ data: files, error: filesErr }, usedBytes, { data: profile, error: profileErr }] = await Promise.all([
     getAllFilesWithError(),
     getStorageUsageBytes(),
-    supabase.from('profiles').select('plan').eq('id', user!.id).single(),
+    supabase.from('profiles').select('plan').eq('id', user.id).single(),
   ])
 
   const plan = (profile?.plan ?? 'free') as keyof typeof PLAN_LIMITS

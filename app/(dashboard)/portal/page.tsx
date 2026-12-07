@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { CopyLinkButton } from '@/components/invoices/CopyLinkButton'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -22,6 +23,7 @@ interface ClientWithTokens {
 export default async function PortalOverviewPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
 
   const { data: clients, error } = await supabase
     .from('clients')
@@ -29,7 +31,7 @@ export default async function PortalOverviewPage() {
       id, name, company,
       portal_tokens(id, token, expires_at, created_at)
     `)
-    .eq('user_id', user!.id)
+    .eq('user_id', user.id)
     .order('created_at', { ascending: false })
 
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? '').trim().replace(/\/$/, '')

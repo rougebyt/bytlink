@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { StatCard } from '@/components/dashboard/StatCard'
 import { DashboardAnalytics } from '@/components/dashboard/DashboardAnalytics'
@@ -65,6 +66,7 @@ function formatStatValue(
 export default async function DashboardPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
 
   const [
     { count: totalClients, error: clientsErr },
@@ -77,21 +79,21 @@ export default async function DashboardPage() {
   ] = await Promise.all([
     supabase.from('clients')
       .select('*', { count: 'exact', head: true })
-      .eq('user_id', user!.id),
+      .eq('user_id', user.id),
     supabase.from('projects')
       .select('*', { count: 'exact', head: true })
-      .eq('user_id', user!.id)
+      .eq('user_id', user.id)
       .in('status', ['todo', 'progress', 'review']),
     supabase.from('invoices')
       .select('amount, currency')
-      .eq('user_id', user!.id)
+      .eq('user_id', user.id)
       .in('status', ['pending', 'overdue']),
     supabase.from('invoices')
       .select('amount, currency')
-      .eq('user_id', user!.id)
+      .eq('user_id', user.id)
       .eq('status', 'paid'),
     getDashboardAnalytics(),
-    supabase.from('profiles').select('full_name, plan').eq('id', user!.id).single(),
+    supabase.from('profiles').select('full_name, plan').eq('id', user.id).single(),
     getExchangeRates(),
   ])
 

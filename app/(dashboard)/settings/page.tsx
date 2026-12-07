@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getStorageUsageBytes } from '@/actions/files'
 import { SettingsForm } from '@/components/settings/SettingsForm'
@@ -14,9 +15,10 @@ const PLAN_CONFIG = {
 export default async function SettingsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
 
   const [{ data: profile }, usedBytes] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', user!.id).single(),
+    supabase.from('profiles').select('*').eq('id', user.id).single(),
     getStorageUsageBytes(),
   ])
 
@@ -86,16 +88,16 @@ export default async function SettingsPage() {
         <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--muted)', marginBottom: 16 }}>
           Account
         </div>
-        <Row label="Email" value={user!.email ?? '—'} />
-        <Row label="Member since" value={formatDate(user!.created_at)} />
-        <Row label="User ID" value={user!.id.slice(0, 8) + '…'} mono />
+        <Row label="Email" value={user.email ?? '—'} />
+        <Row label="Member since" value={formatDate(user.created_at)} />
+        <Row label="User ID" value={user.id.slice(0, 8) + '…'} mono />
       </div>
 
       {/* Editable profile form */}
       <SettingsForm
         initialFullName={profile?.full_name ?? ''}
         initialCountry={profile?.country ?? ''}
-        userId={user!.id}
+        userId={user.id}
       />
     </div>
   )

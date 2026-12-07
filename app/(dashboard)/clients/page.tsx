@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getClientsWithError } from '@/actions/clients'
 import { ClientsPageClient } from '@/components/clients/ClientsPageClient'
@@ -11,10 +12,11 @@ export const dynamic = 'force-dynamic'
 export default async function ClientsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
 
   const [{ data: clients, error: clientsErr }, { data: profile, error: profileErr }] = await Promise.all([
     getClientsWithError(),
-    supabase.from('profiles').select('plan').eq('id', user!.id).single(),
+    supabase.from('profiles').select('plan').eq('id', user.id).single(),
   ])
 
   const plan = (profile?.plan ?? 'free') as keyof typeof PLAN_LIMITS

@@ -13,6 +13,6 @@ export const config = {
      * - /portal/* (public client-facing view, no auth required)
      * - /api/webhooks/* (payment webhooks, verified internally)
      */
-    '/((?!_next/static|_next/image|favicon.ico|portal|api/webhooks).*)',
+    '/((?!_next/static|_next/image|favicon.ico|portal/|api/webhooks).*)',
   ],
 }

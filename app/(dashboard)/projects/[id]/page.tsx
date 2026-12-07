@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { getProjectById, getProjects } from '@/actions/projects'
 import { getProjectFiles, getStorageUsageBytes } from '@/actions/files'
@@ -21,6 +21,7 @@ export default async function ProjectDetailPage({ params }: PageProps) {
   const { id } = await params
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
 
   const [project, files, invoices, allProjects, usedBytes, { data: profile }] = await Promise.all([
     getProjectById(id),
@@ -28,7 +29,7 @@ export default async function ProjectDetailPage({ params }: PageProps) {
     getInvoicesByProject(id),
     getProjects(),
     getStorageUsageBytes(),
-    supabase.from('profiles').select('plan').eq('id', user!.id).single(),
+    supabase.from('profiles').select('plan').eq('id', user.id).single(),
   ])
 
   if (!project) notFound()
