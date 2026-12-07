@@ -1,25 +1,14 @@
 'use server'
 
-import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStripe } from '@/lib/stripe'
+import { getAppUrl } from '@/lib/app-url'
 import { isSupportedCurrency, isValidCurrencyAmount, toStripeUnitAmount } from '@/lib/currency'
 import { generateToken } from '@/lib/utils'
 import type { ActionResult, CheckoutResult } from '@/types'
 
 const CHECKOUT_LEASE_MS = 30_000
-
-async function getAppUrl(): Promise<string> {
-  const fromEnv = process.env.NEXT_PUBLIC_APP_URL?.trim()
-  if (fromEnv?.startsWith('http://') || fromEnv?.startsWith('https://')) {
-    return fromEnv
-  }
-  const hdrs  = await headers()
-  const host  = hdrs.get('x-forwarded-host') ?? hdrs.get('host') ?? 'localhost:3000'
-  const proto = hdrs.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
-  return `${proto}://${host}`
-}
 
 // ─── Public Invoice Checkout (Stripe) ─────────────────────────────────────────
 
