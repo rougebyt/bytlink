@@ -23,7 +23,13 @@ const COUNTRIES = [
   'Vietnam','Yemen','Zimbabwe',
 ]
 
-export function OnboardingForm({ initialCountry = '' }: { initialCountry?: string }) {
+export function OnboardingForm({
+  initialCountry = '',
+  nextPath = '/dashboard',
+}: {
+  initialCountry?: string
+  nextPath?: string
+}) {
   const router = useRouter()
   const [country, setCountry] = useState(initialCountry)
   const [loading, setLoading] = useState(false)
@@ -51,7 +57,7 @@ export function OnboardingForm({ initialCountry = '' }: { initialCountry?: strin
       return
     }
 
-    router.push('/dashboard')
+    router.push(nextPath)
   }
 
   return (
