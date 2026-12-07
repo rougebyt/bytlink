@@ -21,6 +21,7 @@ export interface AnalyticsData {
   revenuePerCurrency: Record<string, RevenuePoint[]>
   projectStats: ProjectStats
   recentActivity: ActivityEntry[]
+  error?: string
 }
 
 export interface ActivityEntry {
@@ -49,7 +50,11 @@ export async function getDashboardAnalytics(): Promise<AnalyticsData> {
   sixMonthsAgo.setDate(1)
   sixMonthsAgo.setHours(0, 0, 0, 0)
 
-  const [{ data: paidInvoices }, { data: projects }, { data: activityLog }] = await Promise.all([
+  const [
+    { data: paidInvoices, error: paidErr },
+    { data: projects, error: projErr },
+    { data: activityLog, error: actErr },
+  ] = await Promise.all([
     supabase
       .from('invoices')
       .select('amount, currency, paid_at')
@@ -115,9 +120,12 @@ export async function getDashboardAnalytics(): Promise<AnalyticsData> {
     statsMap.total++
   }
 
+  const queryError = paidErr?.message ?? projErr?.message ?? actErr?.message
+
   return {
     revenuePerCurrency,
     projectStats: statsMap,
     recentActivity: (activityLog ?? []) as ActivityEntry[],
+    ...(queryError ? { error: queryError } : {}),
   }
 }

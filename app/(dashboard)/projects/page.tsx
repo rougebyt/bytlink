@@ -1,8 +1,9 @@
 import { Suspense } from 'react'
 import { createClient } from '@/lib/supabase/server'
-import { getProjects } from '@/actions/projects'
-import { getClients } from '@/actions/clients'
+import { getProjectsWithError } from '@/actions/projects'
+import { getClientsWithError } from '@/actions/clients'
 import { ProjectsPageClient } from '@/components/projects/ProjectsPageClient'
+import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PLAN_LIMITS } from '@/types'
 
@@ -12,9 +13,13 @@ export default async function ProjectsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  const [projects, clients, { data: profile }] = await Promise.all([
-    getProjects(),
-    getClients(),
+  const [
+    { data: projects, error: projectsErr },
+    { data: clients, error: clientsErr },
+    { data: profile, error: profileErr },
+  ] = await Promise.all([
+    getProjectsWithError(),
+    getClientsWithError(),
     supabase.from('profiles').select('plan').eq('id', user!.id).single(),
   ])
 
@@ -24,6 +29,9 @@ export default async function ProjectsPage() {
 
   return (
     <Suspense fallback={<LoadingSpinner />}>
+      {(projectsErr || clientsErr || profileErr) && (
+        <LoadErrorBanner message="Could not load projects from the database. Please refresh and try again." />
+      )}
       <ProjectsPageClient
         initialProjects={projects}
         clients={clients}

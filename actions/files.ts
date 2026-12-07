@@ -30,10 +30,10 @@ export async function getProjectFiles(projectId: string): Promise<ProjectFile[]>
   return (data ?? []).filter((f: any) => f.project?.user_id === user.id)
 }
 
-export async function getAllFiles(): Promise<ProjectFile[]> {
+export async function getAllFilesWithError(): Promise<{ data: ProjectFile[]; error?: string }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return []
+  if (!user) return { data: [], error: 'Not authenticated' }
 
   const { data, error } = await supabase
     .from('project_files')
@@ -46,11 +46,16 @@ export async function getAllFiles(): Promise<ProjectFile[]> {
 
   if (error) {
     console.error('[getAllFiles]', error.message)
-    return []
+    return { data: [], error: error.message }
   }
 
   // Double-check ownership via join
-  return (data ?? []).filter((f: any) => f.project?.user_id === user.id)
+  return { data: (data ?? []).filter((f: any) => f.project?.user_id === user.id) }
+}
+
+export async function getAllFiles(): Promise<ProjectFile[]> {
+  const { data } = await getAllFilesWithError()
+  return data
 }
 
 export async function getSignedDownloadUrl(filePath: string): Promise<string | null> {

@@ -25,10 +25,10 @@ async function logActivity(
 
 // ─── Read ─────────────────────────────────────────────────────────────────────
 
-export async function getClients(): Promise<Client[]> {
+export async function getClientsWithError(): Promise<{ data: Client[]; error?: string }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return []
+  if (!user) return { data: [], error: 'Not authenticated' }
 
   const { data, error } = await supabase
     .from('clients')
@@ -38,9 +38,14 @@ export async function getClients(): Promise<Client[]> {
 
   if (error) {
     console.error('[getClients]', error.message)
-    return []
+    return { data: [], error: error.message }
   }
-  return data ?? []
+  return { data: data ?? [] }
+}
+
+export async function getClients(): Promise<Client[]> {
+  const { data } = await getClientsWithError()
+  return data
 }
 
 export async function getClientById(id: string): Promise<Client | null> {
@@ -160,16 +165,22 @@ export async function updateClient(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
-  const name = data.name?.trim()
-  if (name !== undefined && !name) return { error: 'Client name cannot be empty' }
+  const payload: Record<string, unknown> = {}
+  if (data.name !== undefined) {
+    const trimmedName = data.name.trim()
+    if (!trimmedName) return { error: 'Client name cannot be empty' }
+    payload.name = trimmedName
+  }
+  if (data.email !== undefined) payload.email = data.email?.trim() || null
+  if (data.company !== undefined) payload.company = data.company?.trim() || null
+
+  if (Object.keys(payload).length === 0) {
+    return { error: 'No fields provided to update' }
+  }
 
   const { data: client, error } = await supabase
     .from('clients')
-    .update({
-      ...(name && { name }),
-      email: data.email?.trim() || null,
-      company: data.company?.trim() || null,
-    })
+    .update(payload)
     .eq('id', id)
     .eq('user_id', user.id)
     .select()

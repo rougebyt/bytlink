@@ -1,7 +1,8 @@
 import { Suspense } from 'react'
 import { createClient } from '@/lib/supabase/server'
-import { getAllFiles, getStorageUsageBytes } from '@/actions/files'
+import { getAllFilesWithError, getStorageUsageBytes } from '@/actions/files'
 import { FilesPageClient } from '@/components/files/FilesPageClient'
+import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PLAN_LIMITS } from '@/types'
 
@@ -11,8 +12,8 @@ export default async function FilesPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  const [files, usedBytes, { data: profile }] = await Promise.all([
-    getAllFiles(),
+  const [{ data: files, error: filesErr }, usedBytes, { data: profile, error: profileErr }] = await Promise.all([
+    getAllFilesWithError(),
     getStorageUsageBytes(),
     supabase.from('profiles').select('plan').eq('id', user!.id).single(),
   ])
@@ -22,6 +23,9 @@ export default async function FilesPage() {
 
   return (
     <Suspense fallback={<LoadingSpinner />}>
+      {(filesErr || profileErr) && (
+        <LoadErrorBanner message="Could not load files from the database. Please refresh and try again." />
+      )}
       <FilesPageClient
         initialFiles={files}
         usedBytes={usedBytes}

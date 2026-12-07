@@ -4,6 +4,7 @@ import { DashboardAnalytics } from '@/components/dashboard/DashboardAnalytics'
 import { getDashboardAnalytics } from '@/actions/analytics'
 import { getExchangeRates } from '@/actions/exchange-rates'
 import { formatCurrency } from '@/lib/utils'
+import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner'
 import type { ExchangeRate } from '@/actions/exchange-rates'
 
 export const dynamic = 'force-dynamic'
@@ -66,12 +67,12 @@ export default async function DashboardPage() {
   const { data: { user } } = await supabase.auth.getUser()
 
   const [
-    { count: totalClients },
-    { count: activeProjects },
-    { data: unpaidInvoices },
-    { data: paidInvoices },
+    { count: totalClients, error: clientsErr },
+    { count: activeProjects, error: projectsErr },
+    { data: unpaidInvoices, error: unpaidErr },
+    { data: paidInvoices, error: paidErr },
     analytics,
-    { data: profile },
+    { data: profile, error: profileErr },
     exchangeRates,
   ] = await Promise.all([
     supabase.from('clients')
@@ -104,8 +105,16 @@ export default async function DashboardPage() {
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const firstName = profile?.full_name?.split(' ')[0] ?? 'there'
 
+  const hasLoadError = Boolean(
+    clientsErr || projectsErr || unpaidErr || paidErr || profileErr || analytics.error
+  )
+
   return (
     <div>
+      {hasLoadError && (
+        <LoadErrorBanner message="Some dashboard data could not be loaded. Please refresh or check your database connection." />
+      )}
+
       {/* Greeting */}
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ fontSize: 22, fontWeight: 600, color: 'var(--text)', margin: '0 0 4px' }}>

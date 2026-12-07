@@ -34,10 +34,10 @@ function currencyAmountError(currency: string): string {
 
 // ─── Read ─────────────────────────────────────────────────────────────────────
 
-export async function getInvoices(): Promise<Invoice[]> {
+export async function getInvoicesWithError(): Promise<{ data: Invoice[]; error?: string }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return []
+  if (!user) return { data: [], error: 'Not authenticated' }
 
   const { data, error } = await supabase
     .from('invoices')
@@ -52,9 +52,14 @@ export async function getInvoices(): Promise<Invoice[]> {
 
   if (error) {
     console.error('[getInvoices]', error.message)
-    return []
+    return { data: [], error: error.message }
   }
-  return data ?? []
+  return { data: data ?? [] }
+}
+
+export async function getInvoices(): Promise<Invoice[]> {
+  const { data } = await getInvoicesWithError()
+  return data
 }
 
 export async function getInvoiceById(id: string): Promise<Invoice | null> {

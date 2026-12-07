@@ -25,10 +25,10 @@ async function logActivity(
 
 // ─── Read ─────────────────────────────────────────────────────────────────────
 
-export async function getProjects(): Promise<Project[]> {
+export async function getProjectsWithError(): Promise<{ data: Project[]; error?: string }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return []
+  if (!user) return { data: [], error: 'Not authenticated' }
 
   const { data, error } = await supabase
     .from('projects')
@@ -38,9 +38,14 @@ export async function getProjects(): Promise<Project[]> {
 
   if (error) {
     console.error('[getProjects]', error.message)
-    return []
+    return { data: [], error: error.message }
   }
-  return data ?? []
+  return { data: data ?? [] }
+}
+
+export async function getProjects(): Promise<Project[]> {
+  const { data } = await getProjectsWithError()
+  return data
 }
 
 export async function getProjectsByClient(clientId: string): Promise<Project[]> {
