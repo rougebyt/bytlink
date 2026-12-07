@@ -161,7 +161,7 @@ export function PortalProjectCard({ project, token }: Props) {
                         {file.file_name}
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--muted2)' }}>
-                        {file.file_size ? bytesToMB(file.file_size) : '—'} · {formatDate(file.created_at)}
+                        {file.file_size ? bytesToMB(file.file_size) : 'Size unavailable'} · {formatDate(file.created_at)}
                       </div>
                     </div>
                     <button

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { StatCard } from '@/components/dashboard/StatCard'
@@ -9,6 +10,7 @@ import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner'
 import type { ExchangeRate } from '@/actions/exchange-rates'
 
 export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Dashboard' }
 
 // Groups into { currency → total } — never sums across currencies
 function perCurrencyMap(

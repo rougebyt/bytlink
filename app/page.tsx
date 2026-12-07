@@ -3,7 +3,7 @@ import Image from 'next/image'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'BytLink — The freelancer client portal that just works',
+  title: 'BytLink | The freelancer client portal that just works',
   description:
     'A beautiful dark client portal for freelancers. Share projects, files, and invoices with clients. Accept multi-currency payments via Stripe.',
 }
@@ -68,7 +68,7 @@ const FEATURES = [
   {
     icon: '◈',
     title: 'Client Portal Links',
-    desc: 'Generate a shareable link for each client. They see their projects, files, and invoices — no sign-up required.',
+    desc: 'Generate a shareable link for each client. They see their projects, files, and invoices, no sign-up required.',
   },
   {
     icon: '◎',
@@ -88,12 +88,12 @@ const FEATURES = [
   {
     icon: '◉',
     title: 'Revenue Analytics',
-    desc: 'See 6 months of revenue per currency, project completion rates, and an activity feed — all in your dashboard.',
+    desc: 'See 6 months of revenue per currency, project completion rates, and an activity feed, all in your dashboard.',
   },
   {
     icon: '✎',
     title: 'Built for Freelancers',
-    desc: "No bloated CRM. No per-seat pricing. One tool that covers clients, projects, files, and payments — that's it.",
+    desc: "No bloated CRM. No per-seat pricing. One tool that covers clients, projects, files, and payments. That's it.",
   },
 ]
 
@@ -142,7 +142,7 @@ const TESTIMONIALS = [
 const FAQ = [
   {
     q: 'Do my clients need to sign up?',
-    a: 'No. You share a secure portal link with your client. They open it in any browser and see their projects, files, and invoices — no account required.',
+    a: 'No. You share a secure portal link with your client. They open it in any browser and see their projects, files, and invoices, no account required.',
   },
   {
     q: 'What payment methods are supported?',
@@ -162,7 +162,7 @@ const FAQ = [
   },
   {
     q: 'Is there a free plan?',
-    a: 'Yes — the Free plan works out of the box with no credit card required.',
+    a: 'Yes, the Free plan works out of the box with no credit card required.',
   },
 ]
 
@@ -242,7 +242,7 @@ export default function LandingPage() {
           marginBottom: 28,
           letterSpacing: 0.5, textTransform: 'uppercase',
         }}>
-          ✦ Now live — free to try
+          ✦ Now live. Free to try
         </div>
 
         <h1 className="hero-headline" style={{
@@ -266,7 +266,7 @@ export default function LandingPage() {
           lineHeight: 1.7,
         }}>
           Manage clients, projects, files, and invoices in one dark, beautiful dashboard.
-          Share a portal link — clients see everything without signing up.
+          Share a portal link. Clients see everything without signing up.
         </p>
 
         <div className="hero-cta-row" style={{
@@ -279,7 +279,7 @@ export default function LandingPage() {
             fontWeight: 700, fontSize: 15, textDecoration: 'none',
             padding: '13px 30px', borderRadius: 'var(--r)',
           }}>
-            Start for free — no card needed
+            Start for free, no card needed
           </Link>
           <a href="#how-it-works" style={{
             display: 'inline-block',

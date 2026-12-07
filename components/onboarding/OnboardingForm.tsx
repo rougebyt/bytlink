@@ -78,7 +78,7 @@ export function OnboardingForm({
             Welcome to BytLink
           </h1>
           <p style={{ fontSize: 14, color: 'var(--muted)' }}>
-            One quick thing before you start — where are you based?
+            One quick thing before you start: where are you based?
             <br />Used to personalize your workspace settings.
           </p>
         </div>

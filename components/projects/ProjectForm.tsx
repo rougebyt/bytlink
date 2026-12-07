@@ -135,7 +135,7 @@ export function ProjectForm({ initialData, clients, onSubmit, onCancel, loading,
       </Field>
 
       {/* Description */}
-      <Field label="Description" hint="Optional — shown on the project card and client portal">
+      <Field label="Description" hint="Optional. Shown on the project card and client portal">
         <textarea
           placeholder="Brief overview of what this project involves…"
           value={form.description}
@@ -151,7 +151,7 @@ export function ProjectForm({ initialData, clients, onSubmit, onCancel, loading,
       </Field>
 
       {/* Due date */}
-      <Field label="Due date" hint="Optional — shown on kanban card and flagged when overdue">
+      <Field label="Due date" hint="Optional. Shown on kanban card and flagged when overdue">
         <input
           type="date"
           value={form.due_date}

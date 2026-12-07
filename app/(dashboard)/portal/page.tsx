@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -7,6 +8,7 @@ import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner'
 import { formatDate } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Client Portal' }
 
 interface ClientWithTokens {
   id: string

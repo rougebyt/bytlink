@@ -8,7 +8,7 @@ interface Props {
 export function ClientPortalView({ client }: Props) {
   return (
     <div style={{ color: 'var(--muted)', fontSize: 13 }}>
-      Portal view for {client.name} — Phase 5
+      Portal view for {client.name}
     </div>
   )
 }

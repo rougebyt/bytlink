@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -9,6 +10,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PLAN_LIMITS } from '@/types'
 
 export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Projects' }
 
 export default async function ProjectsPage() {
   const supabase = await createClient()

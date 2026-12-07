@@ -6,7 +6,10 @@ import { Topbar } from '@/components/layout/Topbar'
 import { UserProvider } from '@/components/providers/UserProvider'
 
 export const metadata: Metadata = {
-  title: 'Dashboard — BytLink',
+  title: {
+    default: 'Dashboard | BytLink',
+    template: '%s | BytLink',
+  },
 }
 
 export default async function DashboardLayout({

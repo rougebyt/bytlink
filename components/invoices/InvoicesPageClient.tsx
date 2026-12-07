@@ -216,8 +216,8 @@ export function InvoicesPageClient({ initialInvoices, projects, exchangeRates }:
             <span>
               Invoices in {currencies.length} currencies ({currencies.join(', ')}).
               {outstandingApprox !== null
-                ? ' USD approximations are for reference only — actual conversion rates may vary.'
-                : ' No exchange rate available for all currencies — totals shown per currency.'}
+                ? ' USD approximations are for reference only. Actual conversion rates may vary.'
+                : ' No exchange rate available for all currencies. Totals shown per currency.'}
             </span>
           </div>
           {ageLabel && (

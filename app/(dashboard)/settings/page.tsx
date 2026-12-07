@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getStorageUsageBytes } from '@/actions/files'
@@ -8,6 +9,7 @@ import { formatDate } from '@/lib/utils'
 import { PLAN_LIMITS } from '@/types'
 
 export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Settings' }
 
 export default async function SettingsPage({
   searchParams,
@@ -73,7 +75,7 @@ export default async function SettingsPage({
           {usedPct > 80 && (
             <div style={{ fontSize: 12, color: usedPct > 90 ? 'var(--red)' : 'var(--amber)', marginBottom: 8 }}>
               {usedPct > 90
-                ? 'Storage almost full — delete unused files or upgrade your plan quota.'
+                ? 'Storage almost full. Delete unused files or upgrade your plan quota.'
                 : "You're using over 80% of your storage quota."}
             </div>
           )}
@@ -89,7 +91,7 @@ export default async function SettingsPage({
           <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--muted)', marginBottom: 16 }}>
             Account
           </div>
-          <Row label="Email" value={user.email ?? '—'} />
+          <Row label="Email" value={user.email ?? 'Not provided'} />
           <Row label="Member since" value={formatDate(user.created_at)} />
           <Row label="User ID" value={user.id.slice(0, 8) + '…'} mono />
         </div>

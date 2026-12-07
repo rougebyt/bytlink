@@ -18,7 +18,7 @@ export function formatCurrency(amount: number, currency = 'USD'): string {
 }
 
 export function formatDate(dateStr: string | null): string {
-  if (!dateStr) return '—'
+  if (!dateStr) return 'Date unavailable'
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',

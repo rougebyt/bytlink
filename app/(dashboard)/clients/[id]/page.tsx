@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getClientWithProjects } from '@/actions/clients'
@@ -8,6 +9,7 @@ import { formatDate, getInitials } from '@/lib/utils'
 import type { Project } from '@/types'
 
 export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Client' }
 
 export default async function ClientDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params

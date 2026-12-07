@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { getProjectById, getProjects } from '@/actions/projects'
@@ -12,6 +13,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PLAN_LIMITS } from '@/types'
 
 export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Project' }
 
 interface PageProps {
   params: Promise<{ id: string }>

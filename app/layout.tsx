@@ -26,9 +26,9 @@ export const metadata: Metadata = {
   description: 'The freelancer client portal that just works.',
   metadataBase: buildBaseUrl(),
   openGraph: {
-    title: 'BytLink — The freelancer client portal that just works',
+    title: 'BytLink | The freelancer client portal that just works',
     description:
-      'Manage clients, projects, files, and invoices. Share a portal link — clients see everything without signing up.',
+      'Manage clients, projects, files, and invoices. Share a portal link. Clients see everything without signing up.',
     type: 'website',
   },
   twitter: {

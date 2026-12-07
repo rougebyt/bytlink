@@ -5,7 +5,7 @@
 export function RevenueChart() {
   return (
     <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: 24 }}>
-      Revenue chart — Phase 6
+      Revenue chart coming soon.
     </div>
   )
 }

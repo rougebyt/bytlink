@@ -118,7 +118,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
         >
           <option value="" disabled>Select a project…</option>
           {projects.length === 0 && (
-            <option value="" disabled>No projects — create one first</option>
+            <option value="" disabled>No projects. Create one first.</option>
           )}
           {projects.map(p => (
             <option key={p.id} value={p.id} style={{ background: 'var(--bg3)' }}>
@@ -179,7 +179,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
       </div>
 
       {/* Due date */}
-      <Field label="Due date" hint="Optional — flagged when overdue">
+      <Field label="Due date" hint="Optional. Flagged when overdue">
         <input
           type="date"
           value={form.due_date}

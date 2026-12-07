@@ -280,7 +280,7 @@ export function DashboardAnalytics({ revenuePerCurrency, projectStats, recentAct
             padding: 32, textAlign: 'center',
             fontSize: 13.5, color: 'var(--muted)',
           }}>
-            No activity yet — start by adding a client.
+            No activity yet. Start by adding a client.
           </div>
         ) : (
           <div>

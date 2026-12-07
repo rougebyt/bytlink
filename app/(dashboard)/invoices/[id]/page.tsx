@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getInvoiceById } from '@/actions/invoices'
@@ -7,6 +8,7 @@ import { CopyLinkButton } from '@/components/invoices/CopyLinkButton'
 import { formatCurrency, formatDate } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Invoice' }
 
 const STATUS_CFG: Record<string, { label: string; color: string; bg: string }> = {
   pending: { label: 'Pending', color: 'var(--amber)', bg: 'var(--amber-dim)' },
@@ -134,7 +136,7 @@ export default async function InvoiceDetailPage({
             Client payment link
           </div>
           <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 14 }}>
-            Share this with your client. No account needed — the invoice is marked paid
+            Share this with your client. No account needed; the invoice is marked paid
             automatically once Stripe confirms.
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>

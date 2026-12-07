@@ -9,8 +9,8 @@ import type { Plan } from '@/types'
 
 const PLAN_SUMMARY: Record<Plan, string> = {
   free:   'Free forever. No credit card required.',
-  pro:    'Pro plan ($29/mo) selected — complete setup to subscribe via Stripe.',
-  agency: 'Agency plan ($59/mo) selected — complete setup to subscribe via Stripe.',
+  pro:    'Pro plan ($29/mo) selected. Complete setup to subscribe via Stripe.',
+  agency: 'Agency plan ($59/mo) selected. Complete setup to subscribe via Stripe.',
 }
 
 export function SignupForm({ selectedPlan = 'free' }: { selectedPlan?: Plan }) {

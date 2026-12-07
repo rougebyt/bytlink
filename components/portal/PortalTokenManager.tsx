@@ -89,7 +89,7 @@ export function PortalTokenManager({ clientId, appUrl }: Props) {
             Client Portal
           </h3>
           <p style={{ fontSize: 12, color: 'var(--muted)', margin: '3px 0 0' }}>
-            Share a link — client sees projects, files and can pay invoices. No login needed.
+            Share a link. Clients can see projects, files, and pay invoices without logging in.
           </p>
         </div>
         {activeTokens.length > 0 && (

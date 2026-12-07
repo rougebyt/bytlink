@@ -84,7 +84,7 @@ export default async function PublicPayPage({
                   Payment received
                 </div>
                 <div style={{ fontSize: 14, color: 'var(--muted)', lineHeight: 1.6 }}>
-                  Thank you — your payment of{' '}
+                  Thank you, your payment of{' '}
                   <strong style={{ color: 'var(--text)' }}>
                     {formatCurrency(invoice.amount, invoice.currency)}
                   </strong>{' '}
@@ -99,7 +99,7 @@ export default async function PublicPayPage({
                     borderRadius: 'var(--r)', padding: '12px 16px',
                     fontSize: 13.5, color: 'var(--green)', marginBottom: 24,
                   }}>
-                    ✓ Payment submitted — thank you! This page will update shortly.
+                    ✓ Payment submitted. Thank you! This page will update shortly.
                   </div>
                 )}
 

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { getInvoicesWithError } from '@/actions/invoices'
 import { getProjectsWithError } from '@/actions/projects'
@@ -7,6 +8,7 @@ import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 
 export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Invoices' }
 
 export default async function InvoicesPage() {
   const [{ data: invoices, error: invoicesErr }, { data: projects, error: projectsErr }, exchangeRates] = await Promise.all([

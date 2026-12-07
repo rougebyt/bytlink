@@ -122,7 +122,7 @@ export function FileList({ files, onDeleted, showProject = false }: Props) {
                 {file.file_name}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>
-                {file.file_size ? bytesToMB(file.file_size) : '—'}
+                {file.file_size ? bytesToMB(file.file_size) : 'Size unavailable'}
                 {showProject && (file as any).project?.title && (
                   <span style={{ marginLeft: 8, color: 'var(--muted2)' }}>
                     · {(file as any).project.title}

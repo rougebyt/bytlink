@@ -114,7 +114,7 @@ export async function initiatePublicCheckout(
             currency:    currency.toLowerCase(),
             unit_amount: unitAmount,
             product_data: {
-              name:        `Invoice — ${projectTitle}`,
+              name:        `Invoice: ${projectTitle}`,
               description: `Invoice #${invoiceId.slice(0, 8).toUpperCase()}`,
             },
           },

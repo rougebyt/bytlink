@@ -111,7 +111,7 @@ export function BillingSection({
           borderRadius: 'var(--r)', padding: '10px 14px',
           fontSize: 13, color: 'var(--muted)', marginBottom: 16,
         }}>
-          Checkout was canceled — your current plan was not changed.
+          Checkout was canceled. Your current plan was not changed.
         </div>
       )}
 
@@ -193,7 +193,7 @@ export function BillingSection({
                 fontFamily: 'var(--font-sans)',
               }}
             >
-              {pendingAction === 'pro' ? 'Redirecting…' : 'Upgrade to Pro — $29/mo'}
+              {pendingAction === 'pro' ? 'Redirecting…' : 'Upgrade to Pro: $29/mo'}
             </button>
             <button
               onClick={() => handleUpgrade('agency')}
@@ -211,7 +211,7 @@ export function BillingSection({
                 fontFamily: 'var(--font-sans)',
               }}
             >
-              {pendingAction === 'agency' ? 'Redirecting…' : 'Upgrade to Agency — $59/mo'}
+              {pendingAction === 'agency' ? 'Redirecting…' : 'Upgrade to Agency: $59/mo'}
             </button>
           </>
         ) : currentPlan === 'pro' ? (
@@ -231,7 +231,7 @@ export function BillingSection({
               fontFamily: 'var(--font-sans)',
             }}
           >
-            {pendingAction === 'agency' ? 'Updating…' : 'Upgrade to Agency — $59/mo'}
+            {pendingAction === 'agency' ? 'Updating…' : 'Upgrade to Agency: $59/mo'}
           </button>
         ) : currentPlan === 'agency' ? (
           <button
@@ -250,7 +250,7 @@ export function BillingSection({
               fontFamily: 'var(--font-sans)',
             }}
           >
-            {pendingAction === 'pro' ? 'Updating…' : 'Switch to Pro — $29/mo'}
+            {pendingAction === 'pro' ? 'Updating…' : 'Switch to Pro: $29/mo'}
           </button>
         ) : null}
       </div>
