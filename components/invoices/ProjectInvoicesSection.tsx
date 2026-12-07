@@ -103,7 +103,7 @@ export function ProjectInvoicesSection({ projectId, initialInvoices, projects }:
             No invoices for this project yet.
           </div>
           <div style={{ fontSize: 12, color: 'var(--muted2)' }}>
-            Click "+ New Invoice" to create one.
+            Click &quot;+ New Invoice&quot; to create one.
           </div>
         </div>
       ) : (
