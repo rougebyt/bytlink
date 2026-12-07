@@ -36,10 +36,20 @@ export default async function ProjectDetailPage({ params }: PageProps) {
   const plan = (profile?.plan ?? 'free') as keyof typeof PLAN_LIMITS
   const limitBytes = PLAN_LIMITS[plan].storageMB * 1024 * 1024
 
-  const totalInvoiced = invoices.reduce((sum, inv) => sum + Number(inv.amount), 0)
-  const totalPaid = invoices
-    .filter(inv => inv.status === 'paid')
-    .reduce((sum, inv) => sum + Number(inv.amount), 0)
+  const formatPerCurrency = (subset: typeof invoices): string => {
+    if (subset.length === 0) return formatCurrency(0)
+    const totals: Record<string, number> = {}
+    for (const inv of subset) {
+      const cur = (inv.currency ?? 'USD').toUpperCase()
+      totals[cur] = (totals[cur] ?? 0) + Number(inv.amount)
+    }
+    return Object.entries(totals)
+      .map(([cur, amt]) => formatCurrency(amt, cur))
+      .join(' · ')
+  }
+
+  const totalInvoicedDisplay = formatPerCurrency(invoices)
+  const totalPaidDisplay = formatPerCurrency(invoices.filter(inv => inv.status === 'paid'))
 
   return (
     <div style={{ maxWidth: 860 }}>
@@ -108,10 +118,10 @@ export default async function ProjectDetailPage({ params }: PageProps) {
       </div>
 
       {/* Stats row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 20 }}>
+      <div className="project-stats-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 20 }}>
         <StatCard label="Files"    value={files.length} />
-        <StatCard label="Invoiced" value={formatCurrency(totalInvoiced)} accent="var(--blue)" />
-        <StatCard label="Paid"     value={formatCurrency(totalPaid)}     accent="var(--green)" />
+        <StatCard label="Invoiced" value={totalInvoicedDisplay} accent="var(--blue)" />
+        <StatCard label="Paid"     value={totalPaidDisplay}     accent="var(--green)" />
       </div>
 
       {/* Files section */}

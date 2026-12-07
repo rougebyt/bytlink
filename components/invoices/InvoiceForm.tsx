@@ -73,6 +73,7 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
     })
   }
 
+  const isEditing = Boolean(initialData)
   const fractionDigits = getCurrencyFractionDigits(form.currency)
   const amountStep = getCurrencyStep(form.currency)
   const projectError = touched.project_id && !form.project_id ? 'Project is required' : null
@@ -93,15 +94,23 @@ export function InvoiceForm({ projects, initialData, onSubmit, onCancel, loading
       )}
 
       {/* Project */}
-      <Field label="Project" required error={projectError}>
+      <Field
+        label="Project"
+        required={!isEditing}
+        error={projectError}
+        hint={isEditing ? 'Project cannot be changed after invoice creation' : undefined}
+      >
         <select
           value={form.project_id}
+          disabled={isEditing}
           onChange={e => setForm(f => ({ ...f, project_id: e.target.value }))}
           onBlur={() => setTouched(t => ({ ...t, project_id: true }))}
           style={{
             ...inputStyle(!!projectError),
             color: form.project_id ? 'var(--text)' : 'var(--muted)',
-            cursor: 'pointer', appearance: 'none',
+            cursor: isEditing ? 'not-allowed' : 'pointer',
+            opacity: isEditing ? 0.65 : 1,
+            appearance: 'none',
             backgroundImage: chevronSvg,
             backgroundRepeat: 'no-repeat', backgroundPosition: 'right 12px center',
             paddingRight: 32,

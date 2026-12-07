@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import type { Client, Project } from '@/types'
 
 interface FormData {
@@ -93,31 +94,44 @@ export function ProjectForm({ initialData, clients, onSubmit, onCancel, loading,
 
       {/* Client selector */}
       <Field label="Client" required error={clientError}>
-        <select
-          value={form.client_id}
-          onChange={e => setForm(f => ({ ...f, client_id: e.target.value }))}
-          onBlur={() => setTouched(t => ({ ...t, client_id: true }))}
-          style={{
-            ...inputStyle(!!clientError),
-            color: form.client_id ? 'var(--text)' : 'var(--muted)',
-            cursor: 'pointer',
-            appearance: 'none',
-            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%237a8394' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`,
-            backgroundRepeat: 'no-repeat',
-            backgroundPosition: 'right 12px center',
-            paddingRight: 32,
-          }}
-        >
-          <option value="" disabled>Select a client…</option>
-          {clients.length === 0 && (
-            <option value="" disabled>No clients — add one first</option>
-          )}
-          {clients.map(c => (
-            <option key={c.id} value={c.id} style={{ background: 'var(--bg3)' }}>
-              {c.name}{c.company ? ` · ${c.company}` : ''}
-            </option>
-          ))}
-        </select>
+        {clients.length === 0 ? (
+          <div style={{
+            background: 'var(--bg3)',
+            border: '1px solid var(--border2)',
+            borderRadius: 'var(--r)',
+            padding: '10px 13px',
+            fontSize: 13,
+            color: 'var(--muted)',
+          }}>
+            No clients available yet.{' '}
+            <Link href="/clients" style={{ color: 'var(--cyan)', textDecoration: 'none', fontWeight: 500 }}>
+              Add a client first →
+            </Link>
+          </div>
+        ) : (
+          <select
+            value={form.client_id}
+            onChange={e => setForm(f => ({ ...f, client_id: e.target.value }))}
+            onBlur={() => setTouched(t => ({ ...t, client_id: true }))}
+            style={{
+              ...inputStyle(!!clientError),
+              color: form.client_id ? 'var(--text)' : 'var(--muted)',
+              cursor: 'pointer',
+              appearance: 'none',
+              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%237a8394' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`,
+              backgroundRepeat: 'no-repeat',
+              backgroundPosition: 'right 12px center',
+              paddingRight: 32,
+            }}
+          >
+            <option value="" disabled>Select a client…</option>
+            {clients.map(c => (
+              <option key={c.id} value={c.id} style={{ background: 'var(--bg3)' }}>
+                {c.name}{c.company ? ` · ${c.company}` : ''}
+              </option>
+            ))}
+          </select>
+        )}
       </Field>
 
       {/* Description */}

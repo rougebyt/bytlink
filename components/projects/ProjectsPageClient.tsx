@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition, useMemo } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createProject, updateProject, deleteProject, updateProjectStatus } from '@/actions/projects'
 import { ProjectCard } from './ProjectCard'
@@ -107,7 +108,7 @@ export function ProjectsPageClient({ initialProjects, clients, plan, projectLimi
   return (
     <div>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h2 style={{ fontSize: 20, fontWeight: 600, color: 'var(--text)', margin: 0 }}>
             Projects
@@ -117,7 +118,7 @@ export function ProjectsPageClient({ initialProjects, clients, plan, projectLimi
             {projectLimit !== Infinity ? ` · ${projectLimit - projects.length} remaining on Free` : ''}
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           {/* View toggle */}
           <div style={{
             display: 'flex', background: 'var(--bg2)', border: '1px solid var(--border)',
@@ -139,19 +140,37 @@ export function ProjectsPageClient({ initialProjects, clients, plan, projectLimi
             ))}
           </div>
 
-          <PlanGate allowed={!atLimit} message={`${projectLimit}-project limit reached on Free plan.`} upgradeCta="Upgrade for unlimited →">
-            <button
-              onClick={() => { setError(null); setShowAddModal(true) }}
+          {clients.length === 0 ? (
+            <Link
+              href="/clients"
               style={{
-                background: 'var(--cyan)', color: '#000', border: 'none',
-                padding: '9px 18px', borderRadius: 'var(--r)',
-                fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                fontFamily: 'var(--font-sans)',
+                background: 'var(--bg3)',
+                border: '1px solid var(--border2)',
+                color: 'var(--cyan)',
+                textDecoration: 'none',
+                padding: '9px 16px',
+                borderRadius: 'var(--r)',
+                fontSize: 13,
+                fontWeight: 600,
               }}
             >
-              + New Project
-            </button>
-          </PlanGate>
+              Add a client first →
+            </Link>
+          ) : (
+            <PlanGate allowed={!atLimit} message={`${projectLimit}-project limit reached on Free plan.`} upgradeCta="Upgrade for unlimited →">
+              <button
+                onClick={() => { setError(null); setShowAddModal(true) }}
+                style={{
+                  background: 'var(--cyan)', color: '#000', border: 'none',
+                  padding: '9px 18px', borderRadius: 'var(--r)',
+                  fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                  fontFamily: 'var(--font-sans)',
+                }}
+              >
+                + New Project
+              </button>
+            </PlanGate>
+          )}
         </div>
       </div>
 
@@ -166,10 +185,10 @@ export function ProjectsPageClient({ initialProjects, clients, plan, projectLimi
             background: 'var(--bg2)', border: '1px solid var(--border2)',
             borderRadius: 'var(--r)', padding: '8px 13px',
             fontSize: 13, color: 'var(--text)', outline: 'none',
-            fontFamily: 'var(--font-sans)', width: 240,
+            fontFamily: 'var(--font-sans)', width: '100%', maxWidth: 240,
           }}
         />
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {([['all', 'All'], ['todo', 'Todo'], ['progress', 'Progress'], ['review', 'Review'], ['done', 'Done']] as [ProjectStatus | 'all', string][]).map(([s, label]) => (
             <button
               key={s}
@@ -206,9 +225,25 @@ export function ProjectsPageClient({ initialProjects, clients, plan, projectLimi
         <EmptyState
           icon="◈"
           title="No projects yet"
-          description="Create your first project to start tracking work."
+          description={
+            clients.length === 0
+              ? 'Add your first client before creating a project.'
+              : 'Create your first project to start tracking work.'
+          }
           action={
-            !atLimit && clients.length > 0 ? (
+            clients.length === 0 ? (
+              <Link
+                href="/clients"
+                style={{
+                  display: 'inline-block',
+                  background: 'var(--cyan)', color: '#000', textDecoration: 'none',
+                  padding: '9px 18px', borderRadius: 'var(--r)',
+                  fontSize: 13, fontWeight: 600,
+                }}
+              >
+                Add a client →
+              </Link>
+            ) : !atLimit ? (
               <button
                 onClick={() => setShowAddModal(true)}
                 style={{
@@ -227,7 +262,7 @@ export function ProjectsPageClient({ initialProjects, clients, plan, projectLimi
 
       {/* Kanban */}
       {projects.length > 0 && view === 'kanban' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, alignItems: 'start' }}>
+        <div className="kanban-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, alignItems: 'start' }}>
           {COLUMNS.map(col => {
             const colProjects = byStatus[col.status]
             return (

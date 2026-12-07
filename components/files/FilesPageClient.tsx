@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, useMemo } from 'react'
+import { useRouter } from 'next/navigation'
 import { FileList } from '@/components/files/FileList'
-import { bytesToMB } from '@/lib/utils'
 import type { Plan, ProjectFile } from '@/types'
 import Link from 'next/link'
 
@@ -14,7 +14,9 @@ interface Props {
 }
 
 export function FilesPageClient({ initialFiles, usedBytes, limitBytes, plan }: Props) {
+  const router = useRouter()
   const [files, setFiles] = useState<ProjectFile[]>(initialFiles)
+  const [currentUsedBytes, setCurrentUsedBytes] = useState(usedBytes)
   const [search, setSearch] = useState('')
 
   const filtered = useMemo(() => {
@@ -27,12 +29,15 @@ export function FilesPageClient({ initialFiles, usedBytes, limitBytes, plan }: P
   }, [files, search])
 
   function handleDeleted(id: string) {
+    const deleted = files.find(f => f.id === id)
     setFiles(prev => prev.filter(f => f.id !== id))
+    setCurrentUsedBytes(prev => Math.max(0, prev - (deleted?.file_size ?? 0)))
+    router.refresh()
   }
 
-  const usedMB = usedBytes / 1024 / 1024
+  const usedMB = currentUsedBytes / 1024 / 1024
   const limitMB = limitBytes / 1024 / 1024
-  const usedPct = Math.min((usedBytes / limitBytes) * 100, 100)
+  const usedPct = Math.min((currentUsedBytes / limitBytes) * 100, 100)
   const barColor = usedPct > 90 ? 'var(--red)' : usedPct > 70 ? 'var(--amber)' : 'var(--cyan)'
 
   return (
