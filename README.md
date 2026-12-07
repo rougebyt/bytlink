@@ -49,6 +49,8 @@ cp .env.example .env.local
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key (server-only, never expose to the client) |
 | `STRIPE_SECRET_KEY` | Stripe secret API key |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`) |
+| `STRIPE_PRO_PRICE_ID` | Stripe recurring Price ID for the Pro plan ($29/mo) |
+| `STRIPE_AGENCY_PRICE_ID` | Stripe recurring Price ID for the Agency plan ($59/mo) |
 | `EXCHANGE_RATE_API_KEY` | API key for `v6.exchangerate-api.com` |
 | `CRON_SECRET` | Bearer secret required by `GET /api/cron/refresh-rates` |
 
@@ -67,7 +69,7 @@ Migrations live in `supabase/migrations/` and configure tables, RLS policies, st
 npm run dev
 ```
 
-For local Stripe webhook testing:
+For local Stripe webhook testing (handles both invoice payments and subscription lifecycle events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`):
 
 ```bash
 stripe listen --forward-to localhost:3000/api/webhooks/stripe

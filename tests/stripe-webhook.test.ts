@@ -2,11 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 const constructEventMock = vi.fn()
+const subscriptionsRetrieveMock = vi.fn()
 
 vi.mock('@/lib/stripe', () => ({
   getStripe: () => ({
     webhooks: {
       constructEvent: constructEventMock,
+    },
+    subscriptions: {
+      retrieve: subscriptionsRetrieveMock,
     },
   }),
 }))
@@ -16,6 +20,8 @@ const mockState = {
   invoice: null as { id: string; user_id: string; amount: number; currency: string; status: string } | null,
   updatedInvoice: { id: 'inv-1' } as { id: string } | null,
   updateError: null as { message: string } | null,
+  profile: null as { id: string; plan: string; stripe_customer_id: string | null; stripe_subscription_id: string | null } | null,
+  profileUpdates: [] as Record<string, unknown>[],
   activityInserts: [] as unknown[],
   webhookInserts: [] as unknown[],
 }
@@ -62,6 +68,29 @@ vi.mock('@/lib/supabase/admin', () => ({
           }),
         }
       }
+      if (table === 'profiles') {
+        return {
+          select: () => ({
+            eq: (_col: string, val: string) => ({
+              maybeSingle: async () => {
+                const p = mockState.profile
+                if (!p) return { data: null, error: null }
+                if (p.stripe_subscription_id === val || p.stripe_customer_id === val || p.id === val) {
+                  return { data: { id: p.id }, error: null }
+                }
+                return { data: null, error: null }
+              },
+            }),
+          }),
+          update: (payload: Record<string, unknown>) => ({
+            eq: async () => {
+              mockState.profileUpdates.push(payload)
+              if (mockState.profile) Object.assign(mockState.profile, payload)
+              return { error: null }
+            },
+          }),
+        }
+      }
       if (table === 'activity_log') {
         return {
           insert: async (row: unknown) => {
@@ -90,11 +119,23 @@ describe('POST /api/webhooks/stripe', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env = { ...originalEnv, STRIPE_WEBHOOK_SECRET: 'whsec_test' }
+    process.env = {
+      ...originalEnv,
+      STRIPE_WEBHOOK_SECRET: 'whsec_test',
+      STRIPE_PRO_PRICE_ID: 'price_pro_monthly',
+      STRIPE_AGENCY_PRICE_ID: 'price_agency_monthly',
+    }
     mockState.existingWebhook = null
     mockState.invoice = { id: 'inv-1', user_id: 'user-1', amount: 100, currency: 'USD', status: 'pending' }
     mockState.updatedInvoice = { id: 'inv-1' }
     mockState.updateError = null
+    mockState.profile = {
+      id: 'user-1',
+      plan: 'free',
+      stripe_customer_id: 'cus_1',
+      stripe_subscription_id: null,
+    }
+    mockState.profileUpdates = []
     mockState.activityInserts = []
     mockState.webhookInserts = []
   })
@@ -146,6 +187,7 @@ describe('POST /api/webhooks/stripe', () => {
       data: {
         object: {
           id: 'cs_1',
+          mode: 'payment',
           payment_status: 'paid',
           currency: 'usd',
           amount_total: 5000, // expects 10000
@@ -168,6 +210,7 @@ describe('POST /api/webhooks/stripe', () => {
       data: {
         object: {
           id: 'cs_jpy',
+          mode: 'payment',
           payment_status: 'paid',
           currency: 'jpy',
           amount_total: 5000,
@@ -184,5 +227,69 @@ describe('POST /api/webhooks/stripe', () => {
     expect(mockState.activityInserts).toHaveLength(1)
     expect(mockState.activityInserts[0]).toMatchObject({ user_id: 'owner-user', entity_id: 'inv-jpy', action: 'paid' })
     expect(mockState.webhookInserts).toHaveLength(1)
+  })
+
+  it('activates Pro plan when subscription checkout.session.completed fires', async () => {
+    constructEventMock.mockReturnValue({
+      id: 'evt_sub_checkout',
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: 'cs_sub',
+          mode: 'subscription',
+          subscription: 'sub_1',
+          client_reference_id: 'user-1',
+          metadata: { supabase_user_id: 'user-1', target_plan: 'pro' },
+        },
+      },
+    })
+    subscriptionsRetrieveMock.mockResolvedValue({
+      id: 'sub_1',
+      customer: 'cus_1',
+      status: 'active',
+      cancel_at_period_end: false,
+      current_period_end: 1800000000,
+      metadata: { supabase_user_id: 'user-1', target_plan: 'pro' },
+      items: { data: [{ price: { id: 'price_pro_monthly' } }] },
+    })
+
+    const res = await POST(makeRequest('{}', 'sig'))
+    expect(res.status).toBe(200)
+    expect(mockState.profile!.plan).toBe('pro')
+    expect(mockState.profile!.stripe_subscription_id).toBe('sub_1')
+    expect(mockState.webhookInserts).toHaveLength(1)
+  })
+
+  it('downgrades profile to free when customer.subscription.deleted fires', async () => {
+    mockState.profile = {
+      id: 'user-1',
+      plan: 'agency',
+      stripe_customer_id: 'cus_1',
+      stripe_subscription_id: 'sub_1',
+    }
+    constructEventMock.mockReturnValue({
+      id: 'evt_sub_deleted',
+      type: 'customer.subscription.deleted',
+      data: {
+        object: {
+          id: 'sub_1',
+          customer: 'cus_1',
+          status: 'canceled',
+          cancel_at_period_end: false,
+          current_period_end: 1800000000,
+          metadata: {},
+          items: { data: [{ price: { id: 'price_agency_monthly' } }] },
+        },
+      },
+    })
+
+    const res = await POST(makeRequest('{}', 'sig'))
+    expect(res.status).toBe(200)
+    expect(mockState.profile!.plan).toBe('free')
+    expect(mockState.profile!.stripe_subscription_id).toBeNull()
+    expect(mockState.profileUpdates[0]).toMatchObject({
+      plan: 'free',
+      subscription_status: 'canceled',
+    })
   })
 })
