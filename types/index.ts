@@ -1,6 +1,7 @@
 // ─── Shared TypeScript Interfaces ───────────────────────────────────────────
 
 export type Plan = 'free' | 'pro' | 'agency'
+export type PaidPlan = Exclude<Plan, 'free'>
 
 export type ProjectStatus = 'todo' | 'progress' | 'review' | 'done'
 
@@ -21,6 +22,10 @@ export interface Profile {
   avatar_url: string | null
   plan: Plan
   stripe_customer_id: string | null
+  stripe_subscription_id: string | null
+  subscription_status: string | null
+  subscription_current_period_end: string | null
+  subscription_cancel_at_period_end: boolean
   created_at: string
 }
 
