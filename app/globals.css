@@ -11,7 +11,7 @@
   /* Text */
   --text:    #e8eaf0;
   --muted:   #7a8394;
-  --muted2:  #4e5668;
+  --muted2:  #818b9d;
 
   /* Borders */
   --border:  rgba(255, 255, 255, 0.06);
@@ -92,6 +92,20 @@ button, a {
   border-radius: var(--r2);
 }
 
+.settings-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  max-width: 1160px;
+}
+
+.settings-column {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
 /* ─── Recharts fixes ────────────────────────────────────────────────────────── */
 .recharts-cartesian-grid-horizontal line { stroke: var(--border) !important; }
 .recharts-surface { overflow: visible; }
@@ -165,6 +179,12 @@ button, a {
   /* Form fields full-width */
   .form-row-split {
     flex-direction: column !important;
+  }
+}
+
+@media (max-width: 960px) {
+  .settings-layout {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -46,7 +46,7 @@ export default async function PortalOverviewPage() {
   })
 
   return (
-    <div style={{ maxWidth: 880 }}>
+    <div style={{ maxWidth: 1100 }}>
       <div style={{ marginBottom: 20 }}>
         <h2 style={{ fontSize: 20, fontWeight: 600, color: 'var(--text)', margin: 0 }}>
           Client Portals

@@ -136,7 +136,7 @@ export function DashboardAnalytics({ revenuePerCurrency, projectStats, recentAct
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* ── Top row: Revenue chart + Project donut ─────────────────────────── */}
-      <div style={{
+      <div className="analytics-top-row" style={{
         display: 'grid',
         gridTemplateColumns: '1fr 280px',
         gap: 16,

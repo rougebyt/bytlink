@@ -93,7 +93,7 @@ export function BillingSection({
   return (
     <div style={{
       background: 'var(--bg2)', border: '1px solid var(--border)',
-      borderRadius: 'var(--r2)', padding: '20px 24px', marginBottom: 24,
+      borderRadius: 'var(--r2)', padding: '20px 24px',
     }}>
       {billingNotice === 'success' && (
         <div style={{
